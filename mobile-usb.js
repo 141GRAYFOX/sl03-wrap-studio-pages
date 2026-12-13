@@ -227,8 +227,9 @@ e('reset-cache').onclick=()=>run(async()=>{
   const label=e('model').selectedOptions[0]?.textContent??'当前车型';
   if(!confirm(`仅清除「${label}」的当前模型缓存？手机上的这件车衣将移除；其它车型、App 数据和已保存的备份不受影响。App 会关闭，需重新打开「爱车」下载原版。`))return;
   status('正在校验并清除当前车型模型缓存。');
-  await workflow.resetCache(id);
-  status('已清除当前车型的模型缓存。请重开深蓝 App，打开「爱车」中对应车型，等原版模型出现后，再回本页替换。');
+  const result=await workflow.resetCache(id);
+  status((result.unchanged?'当前车型缓存已不在，无需再删。':'已清除当前车型的模型缓存。')+
+    '请重开深蓝 App，打开「爱车」中对应车型，等原版模型出现后，再回本页替换。');
 });
 e('restore').onclick=()=>run(async()=>{
   if(!workflow||!confirm('恢复所选车型的原版缓存？写入时会关闭深蓝 App。'))return;

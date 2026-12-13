@@ -132,10 +132,16 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
     // A reset is explicit recovery, not an overwrite. It never trusts an
     // unknown bundle as stock and does not read, delete or rewrite backups.
     const {path}=await locate(id);
-    const current=await adapter.checksum(path);
+    let current;
+    try{current=await adapter.checksum(path);}
+    catch(error){
+      const presence=await adapter.cachePresence?.(path).catch(()=>null);
+      if(presence==='missing')return {unchanged:true};
+      throw Error('无法读取所选车型的模型缓存，未清除。请在「爱车」确认车型模型已经加载。',{cause:error});
+    }
     if(!validHash(current)||await validateBundle(await adapter.read(path,MAX_BYTES))!==current)
       throw Error('缓存已变化或不是有效的模型资源，未清除。');
-    await adapter.resetCache(path,current);
+    return await adapter.resetCache(path,current)??{unchanged:false};
   }
   return {apply,restore,exportStock,inspect,saveToPhone,resetCache};
 }
