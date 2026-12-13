@@ -1,0 +1,13 @@
+Road surface maps distributed under CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Clean Asphalt by Dimitrios Savva, Poly Haven
+https://polyhaven.com/a/clean_asphalt
+clean_asphalt_diff_1k.jpg
+clean_asphalt_nor_gl_1k.jpg
+clean_asphalt_rough_1k.jpg
+
+Granite Tile 04 by Amal Kumar, Poly Haven
+https://polyhaven.com/a/granite_tile_04
+granite_tile_04_diff_1k.jpg
+granite_tile_04_nor_gl_1k.jpg

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>替换 App 车衣 · 深蓝车衣工作室</title>
+<link rel="stylesheet" href="./mobile.css">
+<script type="module" src="./mobile-usb.js"></script>
+</head>
+<body><main>
+<header><a id="back" href="./">返回车衣工作室</a><h1>替换 App 车衣</h1></header>
+<section class="flow">
+  <div>
+    <h2>1. 连接安卓手机</h2>
+    <p class="hint">请用电脑 Chrome 或 Edge，通过 USB 连接手机并同意 USB 调试。先在深蓝 App 的「爱车」页打开对应车型。</p>
+    <p id="compatibility" class="hint"></p>
+  </div>
+  <label>车型 <select id="model" disabled></select></label>
+  <div class="buttons"><button id="connect" type="button" disabled>连接安卓手机</button><button id="disconnect" type="button" disabled>断开连接</button></div>
+  <div id="offline-build-area" class="flow" hidden>
+    <h2>2. 备份并替换</h2>
+    <p class="hint" id="design-scope">已带入工作室当前设计。只替换支持版本的车漆区域。设计、缓存和备份均不上传。</p>
+    <p class="hint" id="device-note" hidden>本车型已完成模拟 USB 验证，实际手机替换仍待验证。</p>
+    <p id="structure-hint" class="hint"></p>
+    <label><input type="checkbox" id="keep-paint" checked> 保留未贴图区域的原厂车漆</label>
+    <p id="keep-paint-note" class="hint">仅有图案或分区底色的三角面使用车衣材质。图案边缘可能有少量底色。若要整车改色，请取消勾选。</p>
+    <details>
+      <summary>调整亮度（可选）</summary>
+      <label>图案亮度 (%)<input type="number" id="offline-film" value="40" min="5" max="250"></label>
+      <label id="paint-row">S7 车衣底色亮度 (%)<input type="number" id="offline-paint" value="40" min="5" max="250"></label>
+    </details>
+    <div class="buttons"><button id="apply" type="button" class="primary" disabled>备份并替换 App 车衣</button></div>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <details id="recovery">
+    <summary>恢复原版与备份</summary>
+    <p class="hint">新替换的原版备份随手机保存，换浏览器或电脑也可继续换图。旧版写入的车衣可在原页面点「将已有备份存到手机」，不用恢复车衣。</p>
+    <div class="buttons"><button id="restore" type="button" disabled>恢复该车型原版</button><button id="export" type="button" disabled>下载原版备份</button><button id="save-phone-backup" type="button" disabled>将已有备份存到手机</button></div>
+  </details>
+  <p class="hint">写入时会关闭深蓝 App。完成后请重新打开 App。操作期间请勿拔线或关闭网页。</p>
+</section>
+</main></body></html>

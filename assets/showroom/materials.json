@@ -1,0 +1,418 @@
+{
+  "A1_car_paint_m": {
+    "diffuse": [
+      1,
+      1,
+      1
+    ],
+    "opacity": 1,
+    "metalness": 0.3,
+    "useMetalness": true,
+    "shininess": 30,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "A2_plastic_m": {
+    "diffuse": [
+      0.4666666666666667,
+      0.4666666666666667,
+      0.4666666666666667
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 50,
+    "reflectivity": 1,
+    "aoMap": "89098977.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "A1_silver_m": {
+    "diffuse": [
+      0.7019607843137254,
+      0.7019607843137254,
+      0.7019607843137254
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 80,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "trans_white_m": {
+    "diffuse": [
+      0.4,
+      0.4,
+      0.4
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 100,
+    "reflectivity": 1,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "Int_DOOR_m": {
+    "diffuse": [
+      0,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 0,
+    "reflectivity": 1,
+    "emissiveMap": "89098980.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "mirror_m": {
+    "diffuse": [
+      0.5686274509803921,
+      0.5686274509803921,
+      0.5686274509803921
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 100,
+    "reflectivity": 1,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "trans_side_m": {
+    "diffuse": [
+      0.6392156862745098,
+      0.6392156862745098,
+      0.6392156862745098
+    ],
+    "opacity": 0.704,
+    "metalness": 1,
+    "useMetalness": false,
+    "shininess": 80,
+    "reflectivity": 1,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "Int_ROOF_m": {
+    "diffuse": [
+      0,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 0,
+    "reflectivity": 1,
+    "emissiveMap": "89098979.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "A1_light_back_white_m": {
+    "diffuse": [
+      0.8352941176470589,
+      0.8352941176470589,
+      0.8352941176470589
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 80,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "Int_SEAT_m": {
+    "diffuse": [
+      0,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 0,
+    "reflectivity": 1,
+    "emissiveMap": "89098981.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "tire_m": {
+    "diffuse": [
+      0.403921568627451,
+      0.403921568627451,
+      0.403921568627451
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 50,
+    "reflectivity": 1,
+    "aoMap": "89098863.jpg",
+    "diffuseMap": "89098876.jpg",
+    "normalMap": "89098936.png",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "A1_silver_dark_m": {
+    "diffuse": [
+      0.27058823529411763,
+      0.27058823529411763,
+      0.27058823529411763
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 50,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "A2_hub_white_m": {
+    "diffuse": [
+      0.8352941176470589,
+      0.8352941176470589,
+      0.8352941176470589
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 30,
+    "reflectivity": 1,
+    "aoMap": "89098977.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "black_m": {
+    "diffuse": [
+      0,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 0,
+    "useMetalness": true,
+    "shininess": 0,
+    "reflectivity": 0,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "A2_hub_dark_m": {
+    "diffuse": [
+      0.403921568627451,
+      0.403921568627451,
+      0.403921568627451
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 100,
+    "reflectivity": 1,
+    "aoMap": "89098977.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "A1_light_back_red_m": {
+    "diffuse": [
+      0.6862745098039216,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 80,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "windows_m": {
+    "diffuse": [
+      0.22745098039215686,
+      0.22745098039215686,
+      0.22745098039215686
+    ],
+    "opacity": 0.8,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 100,
+    "reflectivity": 1,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "Int_IP_m": {
+    "diffuse": [
+      0,
+      0,
+      0
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 0,
+    "reflectivity": 1,
+    "emissiveMap": "89098982.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "silver_m": {
+    "diffuse": [
+      1,
+      1,
+      1
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 50,
+    "reflectivity": 1,
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  },
+  "A2_black_ref_m": {
+    "diffuse": [
+      0.38823529411764707,
+      0.38823529411764707,
+      0.38823529411764707
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 80,
+    "reflectivity": 1,
+    "aoMap": "89098977.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 0
+  },
+  "A1_silver_color_m": {
+    "diffuse": [
+      0.8901960784313725,
+      0.7019607843137254,
+      0.611764705882353
+    ],
+    "opacity": 1,
+    "metalness": 1,
+    "useMetalness": true,
+    "shininess": 30,
+    "reflectivity": 1,
+    "aoMap": "89098978.jpg",
+    "emissive": [
+      0,
+      0,
+      0
+    ],
+    "emissiveIntensity": 1,
+    "cull": 1
+  }
+}

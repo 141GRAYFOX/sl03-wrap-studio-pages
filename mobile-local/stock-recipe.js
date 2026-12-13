@@ -1,0 +1,57 @@
+import {projectionHash} from './projection-hash.js';
+import {preservePaint} from './preserve-paint.js';
+import {readBundle,writeBundle} from './unityfs.js';
+import {rgbaMipChain} from './atlas.js';
+import {createStructuralWriter,extendProjection} from './structure.js';
+
+const LIMIT=160*1024*1024;
+export async function sha256(data){
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+const int=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+export async function packFromStock(stock,recipe,draft,profile,getPixels){
+  const {manifest,layout,nodes,steps,bytes,engine,player,cornerCount}=recipe??{};
+  if(recipe?.format!=='deepal-stock-structure-v1')throw Error('未识别的适配规则。');
+  const modelId=draft?.modelId??'s7';
+  const stockHash=profile?.sha256;
+  const skeletonSha256=projectionHash(recipe,draft?.layout);
+  if(!/^[a-f0-9]{64}$/.test(stockHash)||profile.localLayout!==modelId+'-opaque-v1'||
+     manifest?.format!=='deepal-local-template-v1'||manifest.modelId!==modelId||manifest.stockSha256!==stockHash||
+     manifest.width!==4096||manifest.height!==4096||manifest.mips!==7||!Array.isArray(steps)||steps.length>220000||
+     !int(bytes,LIMIT)||bytes<manifest.imageBytes||!Array.isArray(nodes)||nodes.length>8||
+     typeof layout!=='string'||!layout.startsWith(profile.localLayout+':')||
+     !/^[a-f0-9]{64}$/.test(skeletonSha256))throw Error('原版适配配置或编辑器投影不匹配，未生成模型包。');
+  const stockBytes=new Uint8Array(await stock.arrayBuffer());
+  if(await sha256(stockBytes)!==stockHash)throw Error('手机原版缓存与所选车型或版本不匹配。');
+  const original=readBundle(stockBytes);
+  if(original.engine!==engine||original.player!==player)throw Error('手机模型引擎版本不匹配。');
+  const file=nodes.find(n=>n.name===manifest.serializedName);
+  if(!file||!int(manifest.imageOffset,file.length)||!int(manifest.imageBytes,file.length-manifest.imageOffset)||
+     nodes.some(n=>typeof n.name!=='string'||n.name.length>128||!int(n.offset,bytes)||!int(n.length,bytes-n.offset)||!int(n.flags,0xffffffff)))
+    throw Error('适配配置的文件范围无效。');
+  const atlasStart=file.offset+manifest.imageOffset;
+  const result=new Uint8Array(bytes);let p=0, seen=false;
+  const projection=extendProjection(draft.projection,cornerCount,recipe.projected);
+  const structuralWrite=createStructuralWriter(original.data,result,projection,projection.length/2);
+  for(const op of steps){
+    if(!Array.isArray(op))throw Error('适配数据异常。');
+    if(op[0]==='copy'){
+      const [,start,length]=op;
+      if(!int(start,original.data.length)||!int(length,original.data.length-start)||length===0||!int(length,bytes-p))
+        throw Error('适配配置试图读取原版数据之外。');
+      result.set(original.data.subarray(start,start+length),p);p+=length;
+    }else if(op[0]==='atlas'){
+      if(seen||p!==atlasStart||op[1]!==manifest.imageBytes||!int(op[1],bytes-p))throw Error('适配配置的贴图占位异常。');
+      seen=true;p+=op[1];
+    }else p+=structuralWrite(op,p);
+  }
+  if(p!==bytes||!seen||await sha256(result)!==skeletonSha256)throw Error('重建的模板校验失败，未改动手机。');
+  const pixels=await getPixels();
+  const rgba=pixels.rgba??pixels;
+  const bitmap=rgbaMipChain(rgba,4096,4096,7);
+  if(bitmap.length!==manifest.imageBytes)throw Error('贴图大小与原版适配不符。');
+  result.set(bitmap,atlasStart);
+  const output=pixels.mask?preservePaint(result,nodes,original.data,profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
+  const bundle=writeBundle({player,engine,...output});
+  return {bundle,manifest:{format:'deepal-wrap-bundle-v1',modelId,stockSha256:stockHash,bundleSha256:await sha256(bundle)}};
+}
