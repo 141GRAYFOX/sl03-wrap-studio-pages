@@ -128,6 +128,7 @@ function refresh(){
   e('disconnect').disabled=busy||!session;
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow;
   e('reset-cache').disabled=busy||!workflow||!session?.resetCache;
+  e('undo-reset').disabled=busy||!workflow||!session?.replace;
   for(const input of ['offline-film','offline-paint'])e(input).disabled=busy;
   e('keep-paint').disabled=busy||Boolean(profile?.factoryOverlayStructureSha256&&!overlayStructure);
   e('apply').disabled=busy||!workflow||!ready||!activeDraft||!structure||
@@ -185,9 +186,12 @@ e('connect').onclick=()=>run(async()=>{
       const state=await workflow.inspect(e('model').value);
       if(state==='previous'){
         status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
+      }else if(state==='empty'){
+        e('recovery').open=true;
+        status('模型已清空。请重开深蓝 App 到「爱车」下载原版，或撤销上次清空。');
       }else if(state==='unrecognized'){
         e('recovery').open=true;
-        status('未识别当前缓存。可点下方「清缓存重下原版」，再重开深蓝 App 下载原版。未改动手机。');
+        status('未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
       }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
     }catch(error){status(error.message??'未识别车型缓存。');}
   }catch(error){await connected.close();throw error;}
@@ -225,11 +229,16 @@ e('reset-cache').onclick=()=>run(async()=>{
   if(!workflow||!session?.resetCache)return;
   const id=e('model').value;
   const label=e('model').selectedOptions[0]?.textContent??'当前车型';
-  if(!confirm(`仅清除「${label}」的当前模型缓存？手机上的这件车衣将移除；其它车型、App 数据和已保存的备份不受影响。App 会关闭，需重新打开「爱车」下载原版。`))return;
-  status('正在校验并清除当前车型模型缓存。');
+  if(!confirm('先备份「'+label+'」的当前模型，再清空该文件的内容？不删文件，不影响其它车型。App 会关闭，请重新打开「爱车」下载原版；下载失败可从本浏览器撤销。'))return;
+  status('正在保存并校验当前模型的备份，然后清空模型内容。');
   const result=await workflow.resetCache(id);
-  status((result.unchanged?'当前车型缓存已不在，无需再删。':'已清除当前车型的模型缓存。')+
-    '请重开深蓝 App，打开「爱车」中对应车型，等原版模型出现后，再回本页替换。');
+  status((result.unchanged?'当前车型缓存已经为空或不存在。':'当前模型已备份，文件内容已清空。')+
+    '请重开深蓝 App 到「爱车」下载原版。下载失败且文件仍为空时，可点「撤销上次清空」。');
+});
+e('undo-reset').onclick=()=>run(async()=>{
+  if(!workflow||!confirm('把本浏览器保存的旧模型恢复到当前空缓存？若 App 已重新下载，网页不会覆盖。'))return;
+  await workflow.undoReset(e('model').value);
+  status('已恢复清空前的模型并校验通过。请重开深蓝 App。');
 });
 e('restore').onclick=()=>run(async()=>{
   if(!workflow||!confirm('恢复所选车型的原版缓存？写入时会关闭深蓝 App。'))return;

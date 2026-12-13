@@ -3,6 +3,7 @@ const STOCK_DIR=/^[a-z0-9_]+$/;
 const VERSION=/^[0-9a-f]{32}$/;
 const SHA=/^[0-9a-f]{64}$/;
 const MAX_BYTES=96*1024*1024;
+const EMPTY_SHA='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const HEADER='UnityFS\0';
 
 export async function digest(blob){
@@ -43,6 +44,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
     const {profile,path,key}=await locate(id);
     const current=await adapter.checksum(path);
     if(!validHash(current))throw Error('未能校验手机里的缓存。');
+    if(current===EMPTY_SHA)return {profile,path,key,current,saved:null};
     // The app may redownload a different model revision into the same directory.
     // Keep the legacy backup key, but isolate each additional verified revision.
     const revisions=[{profile,key},...(profile.variants??[]).map(variant=>({
@@ -65,6 +67,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
   };
   async function authenticate(ctx){
     const {current,profile,saved}=ctx;
+    if(current===EMPTY_SHA)throw Error("模型已清空。请先在深蓝 App 的「爱车」下载原版，或撤销上次清空。");
     if(current!==profile.sha256&&(!saved||!saved.known.includes(current)))
       throw Error('没有找到能校验这份缓存的原版备份，未改动手机。可在下方选择「清缓存重下原版」，然后重开深蓝 App 下载原版。');
     if(saved&&await validateBundle(saved.stock)!==profile.sha256)
@@ -114,6 +117,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
   }
   async function inspect(id){
     const ctx=await context(id);
+    if(ctx.current===EMPTY_SHA)return 'empty';
     if(ctx.current!==ctx.profile.sha256&&!ctx.saved?.known?.includes(ctx.current))return 'unrecognized';
     await authenticate(ctx);
     return ctx.current===ctx.profile.sha256?'stock':'previous';
@@ -128,20 +132,42 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
     await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,stock);
   }
   async function resetCache(id){
-    if(!adapter.resetCache)throw Error('此 USB 连接不支持清除车型缓存。');
-    // A reset is explicit recovery, not an overwrite. It never trusts an
-    // unknown bundle as stock and does not read, delete or rewrite backups.
-    const {path}=await locate(id);
+    if(!adapter.resetCache)throw Error('此 USB 连接不支持清空车型缓存。');
+    const {path,key}=await locate(id);
     let current;
     try{current=await adapter.checksum(path);}
     catch(error){
       const presence=await adapter.cachePresence?.(path).catch(()=>null);
       if(presence==='missing')return {unchanged:true};
-      throw Error('无法读取所选车型的模型缓存，未清除。请在「爱车」确认车型模型已经加载。',{cause:error});
+      throw Error('无法读取所选车型的模型缓存，未清空。请在「爱车」确认车型模型已经加载。',{cause:error});
     }
-    if(!validHash(current)||await validateBundle(await adapter.read(path,MAX_BYTES))!==current)
-      throw Error('缓存已变化或不是有效的模型资源，未清除。');
-    return await adapter.resetCache(path,current)??{unchanged:false};
+    if(current===EMPTY_SHA)return {unchanged:true};
+    const previous=await adapter.read(path,MAX_BYTES);
+    if(!validHash(current)||await validateBundle(previous)!==current)
+      throw Error('缓存已变化或不是有效的模型资源，未清空。');
+    const rollbackKey='reset:'+key;
+    try{
+      await backups.set(rollbackKey,{previous,checksum:current});
+      const saved=await backups.get(rollbackKey);
+      if(saved?.checksum!==current||await validateBundle(saved.previous)!==current)throw Error('verification failed');
+    }catch(error){throw Error('当前模型备份没有保存成功，手机未清空。',{cause:error});}
+    const result=await adapter.resetCache(path,current)??{unchanged:false};
+    if(!result.unchanged&&await adapter.checksum(path)!==EMPTY_SHA)
+      throw Error('模型已变化，无法确认清空；旧模型备份已保留。');
+    return result;
   }
-  return {apply,restore,exportStock,inspect,saveToPhone,resetCache};
+  async function undoReset(id){
+    const {path,key}=await locate(id);
+    if(await adapter.checksum(path)!==EMPTY_SHA)
+      throw Error('当前模型不是空文件。为避免覆盖已下载的原版，没有撤销。');
+    const saved=await backups.get('reset:'+key);
+    if(!saved||!validHash(saved.checksum)||await validateBundle(saved.previous)!==saved.checksum)
+      throw Error('未找到这台手机和车型清空前的备份。请用执行清空时的同一浏览器、同一站点。');
+    const empty=await adapter.read(path,MAX_BYTES);
+    if(!(empty instanceof Blob)||empty.size!==0)throw Error('缓存已变化，未撤销清空。');
+    await adapter.replace(path,empty,EMPTY_SHA,saved.previous,saved.checksum);
+    if(await adapter.checksum(path)!==saved.checksum)
+      throw Error('无法校验撤销结果；原备份仍保存在浏览器。');
+  }
+  return {apply,restore,exportStock,inspect,saveToPhone,resetCache,undoReset};
 }
