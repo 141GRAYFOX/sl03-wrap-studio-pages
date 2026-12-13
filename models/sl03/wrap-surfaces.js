@@ -619,6 +619,7 @@ bool spoiler = region == ${SPOILER_REGION};
 vec3 spoilerBase = diffuseColor.rgb;
 bool glass = surfaceKind > 0 && !rail && !rearCorner;
 float filmAlpha = 0.0;
+float regionInkAlpha = 0.0, regionTintAlpha = 0.0, roofInkAlpha = 0.0, roofTintAlpha = 0.0;
 float filmRoughness = -1.0;
 // Measure each side independently before choosing one. Mixed UVs at the seam pick an overly coarse mip level.
 vec2 leftPoint = wrapOptions[0].x > 0.5 ? vWrapFrontSides.xy : vWrapRest.xy;
@@ -671,6 +672,8 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
   }
   if ((surfaceKind == 3 && region != 5) || rail) {
    vec4 roofArtwork = readArtwork(5,rail ? vWrapRest.zx : place);
+   roofInkAlpha = roofArtwork.a;
+   roofTintAlpha = wrapOptions[5].z > 0.5 ? 1.0 : 0.0;
    if (wrapOptions[5].z > 0.5) roofArtwork = vec4(mix(wrapColors[5],roofArtwork.rgb,roofArtwork.a),1.0);
    if (roofArtwork.a > 0.0) {
     diffuseColor.rgb = mix(diffuseColor.rgb,roofArtwork.rgb,roofArtwork.a);
@@ -684,6 +687,8 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
   vec4 artwork = readArtwork(region,place);
   if (mirrorProjection) artwork.a *= smoothstep(0.0,0.16,vWrapFrontSides.y);
   // Reverse the overlap order without adding the side film's alpha twice.
+  regionInkAlpha = artwork.a*(1.0-frontReturn.a);
+  regionTintAlpha = options.z > 0.5 && surfaceKind != ${SIDE_GLASS} && !frontSide ? 1.0-frontReturn.a : 0.0;
   artwork.rgb = mix(artwork.rgb,frontReturn.rgb,frontReturn.a);
   if (options.z > 0.5 && surfaceKind != ${SIDE_GLASS} && !frontSide) {diffuseColor.rgb=mix(wrapColors[region],frontReturn.rgb,frontReturn.a);filmAlpha=1.0;}
   diffuseColor.rgb = mix(diffuseColor.rgb,artwork.rgb,artwork.a);
@@ -702,6 +707,8 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
     float endMix=smoothstep(-delta,delta,distance);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(spoilerBase,cap.rgb,cap.a),endMix);
     filmAlpha=mix(filmAlpha,cap.a,endMix);
+    regionInkAlpha*=1.0-endMix;
+    regionTintAlpha*=1.0-endMix;
     if(endMix>.5)filmRoughness=wrapOptions[side].w;
   }
   // The rear film crosses the hatch seam without changing the side atlas.

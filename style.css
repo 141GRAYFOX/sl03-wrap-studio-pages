@@ -180,3 +180,5 @@ body:has(#tab-studio[aria-selected=true]):has(#cityTimes:not([hidden])) .artwork
 .studio-brand-copy{display:grid;gap:3px;line-height:1.15}
 header .release-stamp{display:block;color:#a9bdd4;font-size:11px;letter-spacing:.015em;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:360px){header>div{gap:7px}.studio-brand-copy strong{font-size:14px}header .release-stamp{font-size:10px}}
+
+#mobileEntry[aria-disabled="true"]{opacity:.55;cursor:not-allowed}

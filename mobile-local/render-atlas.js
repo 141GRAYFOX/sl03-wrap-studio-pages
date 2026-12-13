@@ -1,5 +1,7 @@
 import {wrapMaterialPatch,FRONT_SIDE_GLASS} from '../models/sl03/wrap-surfaces.js';
 
+import {requireRegionCoverage} from './coverage-audit.js';
+
 // Sample in the editor projection, but always write into the native recipe's UV chart.
 // SL03 keeps the original curved bumper tile even for a planar editor layer.
 const fixedBumper=(modelId,id)=>modelId==='sl03-app'&&id===2;
@@ -15,7 +17,7 @@ export function mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides){
   }));
 }
 
-export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{modelId,profile,paintHex,buildMapping=false,fixedOpaque=false,captureProjection=false,glassFilm=false}){
+export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{modelId,profile,paintHex,buildMapping=false,fixedOpaque=false,captureProjection=false,glassFilm=false,expectedCoverage=null}){
     const TILE=1024,N=4,SIZE=TILE*N,padding=10;
     const chartId=(id,kind)=>{
       // Keep S05's spoiler (10) and G318's spare cover (7) out of the glass tiles.
@@ -35,7 +37,7 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
     };
     const atlasScene=new THREE.Scene();
     const geometry=new THREE.BufferGeometry();
-    const values={position:[],r:[],p:[],s:[],m:[],base:[]};
+    const values={position:[],r:[],p:[],s:[],m:[],base:[],audit:[]};
     const byPart=[], projection=captureProjection?[]:null;
     const paint=profile.paintLinear&&paintHex.toLowerCase()===profile.paintDefault
       ?new THREE.Color().setRGB(...profile.paintLinear):new THREE.Color(paintHex);
@@ -78,7 +80,7 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
           const py=(Math.floor(slot/N)*TILE+padding+nearV*(TILE-2*padding))/SIZE;
           values.position.push(px*2-1,py*2-1,0);
           values.r.push(...attrs.wrapRest.array.subarray(n*3,n*3+3));
-          values.p.push(x,y,z,w);values.s.push(...front);values.m.push(id,kind);
+          values.p.push(x,y,z,w);values.s.push(...front);values.m.push(id,kind);values.audit.push(slot===15?0:1);
           values.base.push(tint.r,tint.g,tint.b,glass && !glassFilm ? .74 : 1);
           if(projection)projection.push(px,py);
           if(buildMapping)partValues.push(...attrs.position.array.subarray(n*3,n*3+3),px,py);
@@ -87,9 +89,10 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
       if(partValues.length)byPart.push({source:part.userData.bakeSource,glass:isGlass,faces:partValues});
     }
     const make=(array,size)=>new THREE.Float32BufferAttribute(array,size);
-    for(const [name,size] of Object.entries({position:3,r:3,p:4,s:4,m:2,base:4}))geometry.setAttribute(name,make(values[name],size));
+    for(const [name,size] of Object.entries({position:3,r:3,p:4,s:4,m:2,base:4,audit:1}))geometry.setAttribute(name,make(values[name],size));
     const fragment=`#include <common>
 in vec4 surfaceBase;
+flat in float auditSurface;
 out vec4 resultColor;
 void main(){
   vec4 diffuseColor=surfaceBase;
@@ -102,16 +105,17 @@ void main(){
     const hook={};wrapMaterialPatch(uniforms,{frontCenter:0,sl03Front:modelId==="sl03-app",roofGlassStart:modelId==='s05'?-.14:-3,displayPlate:false,s05RearTurn:modelId==='s05',regionCount:store.length})(hook);hook.onBeforeCompile(generated);
     const material=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:generated.uniforms,
       side:THREE.DoubleSide,depthTest:false,depthWrite:false,
-      vertexShader:`in vec3 r;in vec4 p;in vec4 s;in vec2 m;in vec4 base;
-out vec3 vWrapRest;out vec4 vWrapCoords;out vec4 vWrapFrontSides;flat out vec2 vWrapMark;out vec4 surfaceBase;
-void main(){vWrapRest=r;vWrapCoords=p;vWrapFrontSides=s;vWrapMark=m;surfaceBase=base;gl_Position=vec4(position,1.0);}`,
+      vertexShader:`in vec3 r;in vec4 p;in vec4 s;in vec2 m;in vec4 base;in float audit;
+out vec3 vWrapRest;out vec4 vWrapCoords;out vec4 vWrapFrontSides;flat out vec2 vWrapMark;out vec4 surfaceBase;flat out float auditSurface;
+void main(){vWrapRest=r;vWrapCoords=p;vWrapFrontSides=s;vWrapMark=m;surfaceBase=base;auditSurface=audit;gl_Position=vec4(position,1.0);}`,
       fragmentShader:generated.fragmentShader.replace('(!glass || gl_FrontFacing)','true')});
     const sheet=new THREE.Mesh(geometry,material);sheet.frustumCulled=false;atlasScene.add(sheet);
     const target=new THREE.WebGLRenderTarget(SIZE,SIZE,{depthBuffer:false});
-    function renderAtlas(){
+    function renderAtlas(check=false){
       renderer.setRenderTarget(target);renderer.setClearColor(0,0);renderer.clear();renderer.render(atlasScene,new THREE.Camera());
       const pixels=new Uint8Array(SIZE*SIZE*4);renderer.readRenderTargetPixels(target,0,0,SIZE,SIZE,pixels);
       renderer.setRenderTarget(null);
+      if(check)requireRegionCoverage(expectedCoverage,pixels);
       const canvas=document.createElement('canvas');canvas.width=SIZE;canvas.height=SIZE;
       const ctx=canvas.getContext('2d');const raster=ctx.createImageData(SIZE,SIZE);
       for(let row=0;row<SIZE;row++){
@@ -128,9 +132,11 @@ void main(){vWrapRest=r;vWrapCoords=p;vWrapFrontSides=s;vWrapMark=m;surfaceBase=
     let coverage;
     if(modelId==='s7'||fixedOpaque){
       material.fragmentShader=material.fragmentShader.replace(
-        'resultColor=vec4(encoded,diffuseColor.a);','resultColor=vec4(filmAlpha,glass?1.0:0.0,1.0,1.0);');
+        'resultColor=vec4(encoded,diffuseColor.a);',expectedCoverage?
+        'float mark = auditSurface < 0.5 ? 0.0 : float(region+1)+(regionInkAlpha>0.00196?16.0:0.0)+(regionTintAlpha>0.00196?32.0:0.0)+(roofInkAlpha>0.00196?64.0:0.0)+(roofTintAlpha>0.00196?128.0:0.0);resultColor=vec4(filmAlpha,glass?1.0:0.0,mark/255.0,1.0);':
+        'resultColor=vec4(filmAlpha,glass?1.0:0.0,1.0,1.0);');
       material.needsUpdate=true;
-      coverage=renderAtlas();
+      coverage=renderAtlas(expectedCoverage!==null);
     }
     const fallback=[paint.r,paint.g,paint.b].map(v=>Math.round(255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)));
     return {parts:byPart,atlas,coverage,fallback,glassSurface,projection:projection&&new Float32Array(projection),layout:fixedOpaque?mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides):null};

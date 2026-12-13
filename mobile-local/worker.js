@@ -1,6 +1,7 @@
 import {patchS7} from './patch-s7.js';
 import {packFromStock} from './stock-recipe.js';
 import {balanceAtlas,transparentPaintAtlas} from './balance.js';
+import {COVERAGE_VERSION,requireRegionCoverage} from './coverage-audit.js';
 
 async function pixels(blob){
   const bitmap=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
@@ -28,7 +29,9 @@ self.onmessage=async ({data})=>{
       const {stock,recipe,draft,profile,brightness,paintBrightness}=data;
       if(!(stock instanceof Blob)||stock.size>48*1024*1024||recipe?.format!=='deepal-stock-structure-v1')throw Error('原版包或版本适配文件无效。');
       const result=await packFromStock(stock,recipe,draft,profile,async()=>{
+        if(draft.coverageVersion!==COVERAGE_VERSION)throw Error('请回工作室重新生成带分区校验的车衣。');
         const mask=await localPng(draft.coverage);
+        requireRegionCoverage(draft.expectedCoverage,mask);
         const source=await localPng(draft.atlas);
         const overlay=recipe.factoryOverlay===true;
         if(overlay&&draft.modelId!=='sl03-app')throw Error('原厂车漆适配规则与车型不匹配。');

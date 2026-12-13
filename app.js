@@ -5,6 +5,7 @@ import {models,modelFor,modelFromQuery,familyFor,yearsFor,setModelQuery,compatib
 import {createCameraGuard} from './camera-guard.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
+import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 
 const template=document.body.cloneNode(true);
 template.querySelectorAll('script').forEach(script=>script.remove());
@@ -135,6 +136,7 @@ let vehicle,car,surfaces,motion,details,ready=false,driving=false,wheels=[];
 let saveTimer,saveRevision=0,saveQueue=Promise.resolve(),syncing=false;
 let demoSpinning=false;
 let pendingArtwork=0;
+const failedArtwork=new Map();
 const effects=model.createEffects?.(scene);
 const getLayer = id => store[id].layers[store[id].active];
 
@@ -311,20 +313,38 @@ $('file').onchange = async event => {
   if (!files.length || loadingProject) return;
   const id = active, generation = editGeneration;
   pendingArtwork++;
-  const batch = await Promise.allSettled(files.map(async file => {
-    if(file.size>200*1024*1024)throw Error('单图超过 200 MB');
-    const dataURL = await dataFromFile(file);
-    return {...blankArtwork(),name:file.name,dataURL,image:await decodeImage(dataURL)};
-  })).finally(()=>pendingArtwork--);
-  if (generation !== editGeneration) return;
-  const layers = batch.filter(item=>item.status==='fulfilled').map(item=>item.value);
-  if (layers.length) {
-    store[id].layers.push(...layers);
-    store[id].active = store[id].layers.length-1;
-    redraw(id);
-    if (id===active) refreshArtwork();
+  refreshMobileGuard();
+  try{
+    const batch = await Promise.allSettled(files.map(async file => {
+      if(file.size>200*1024*1024)throw Error('单图超过 200 MB');
+      const dataURL = await dataFromFile(file);
+      return {...blankArtwork(),name:file.name,dataURL,image:await decodeImage(dataURL)};
+    }));
+    if(generation!==editGeneration)return;
+    const layers=[], failures=[];
+    for(const [offset,item] of batch.entries()){
+      const name=files[offset].name;
+      const key=id+'\u0000'+name;
+      if(item.status==='fulfilled'){
+        layers.push(item.value);
+        failedArtwork.delete(key);
+      }else{
+        const message=(regions[id].label??regions[id].key)+'：'+name+'（'+(item.reason?.message||'无法读取')+'）';
+        failedArtwork.set(key,message);
+        failures.push(message);
+      }
+    }
+    if(layers.length){
+      store[id].layers.push(...layers);
+      store[id].active = store[id].layers.length-1;
+      redraw(id);
+      if(id===active)refreshArtwork();
+    }
+    if(failures.length)$('imageInfo').textContent='未加载：'+failures.join('；');
+  }finally{
+    pendingArtwork--;
+    refreshMobileGuard();
   }
-  if (layers.length !== files.length) alert('部分图片无法读取，请检查文件格式后重试。');
 };
 for (const field of editFields) $(field).oninput = event => {
   const layer = getLayer(active);
@@ -390,13 +410,17 @@ $('sample').onclick = async () => {
   ctx.font='bold 110px sans-serif';ctx.fillText(modelEntry.label,115,238,390);ctx.fillRect(540,184,610,11);
   const dataURL=canvas.toDataURL();
   pendingArtwork++;
-  const image=await decodeImage(dataURL).finally(()=>pendingArtwork--);
-  if(generation!==editGeneration)return;
-  store[id].layers.push({...blankArtwork(),name:`${modelEntry.label} 示例图案`,image,dataURL});
-  store[id].active=store[id].layers.length-1;redraw(id);refreshArtwork();
+  refreshMobileGuard();
+  try{
+    const image=await decodeImage(dataURL);
+    if(generation!==editGeneration)return;
+    store[id].layers.push({...blankArtwork(),name:`${modelEntry.label} 示例图案`,image,dataURL});
+    store[id].active=store[id].layers.length-1;redraw(id);refreshArtwork();
+  }finally{pendingArtwork--;refreshMobileGuard();}
 };
 $('clearAll').onclick = () => {
   editGeneration++;
+  failedArtwork.clear();refreshMobileGuard();
   store.forEach((state,id) => {state.layers=[];state.active=0;redraw(id);});
   refreshArtwork();
 };
@@ -556,7 +580,41 @@ const customFinish=()=>$('polished').checked||$('finish').value!=='gloss'||store
 const customPaint=()=>handoffRecord?.customPaint??($('paint').value.toLowerCase()!==model.bodyColor.toLowerCase());
 const handoffModule=()=>import('./sl03-app-handoff.js');
 
-let mobileBusy=false,mobilePreset;
+let mobileBusy=false,mobilePreset,lastInputNotice='';
+function mobileInputBlock(){
+  if(loadingProject)return '正在读取设计文件，完成后才可替换。';
+  if(pendingArtwork)return '正在读取图片，全部加载完成后才可替换。';
+  if(failedArtwork.size)return '这些图片未加载：'+[...failedArtwork.values()].join('；')+'。请重新上传，或明确忽略后再替换。';
+  return '';
+}
+function refreshMobileGuard(){
+  const message=mobileInputBlock();
+  mobileLink.setAttribute('aria-disabled',String(Boolean(message)||mobileBusy));
+  $('skipFailedArtwork').hidden=!failedArtwork.size||pendingArtwork>0||loadingProject;
+  if(message)mobileReport.textContent=message;
+  else if(lastInputNotice&&mobileReport.textContent===lastInputNotice)mobileReport.textContent='图片已处理完成，可以替换 App 车衣。';
+  lastInputNotice=message;
+  return message;
+}
+$('skipFailedArtwork').onclick=()=>{
+  if(!failedArtwork.size||pendingArtwork||loadingProject||mobileBusy)return;
+  if(!confirm('以下图片将不参与替换：\n'+[...failedArtwork.values()].join('\n')+'\n确认忽略这些图片？'))return;
+  failedArtwork.clear();
+  refreshMobileGuard();
+};
+function beginMobileBuild(){
+  const main=document.querySelector('main'), previous=main.inert;
+  mobileBusy=true;main.inert=true;mobileLink.setAttribute('aria-busy','true');refreshMobileGuard();
+  return ()=>{
+    mobileBusy=false;main.inert=previous;mobileLink.removeAttribute('aria-busy');refreshMobileGuard();
+  };
+}
+function expectedMobileCoverage(){
+  return store.flatMap((r,id)=>{
+    const artwork=r.layers.length>0,color=!!r.color;
+    return artwork||color?[{id,label:regions[id].label??regions[id].key,artwork,color}]:[];
+  });
+}
 document.getElementById("usbRecovery").href="./mobile-usb.html?model="+encodeURIComponent(modelEntry.id==='sl03'?'sl03-app':modelEntry.id);
 const mobileSupported=['s7','l06','g318','s05','sl03-app'].includes(modelEntry.id);
 if(mobileSupported){
@@ -572,7 +630,10 @@ if(mobileSupported){
   const offerUSB=async event=>{
     event?.preventDefault();
     if(mobileBusy)return;
-    mobileBusy=true;mobileLink.setAttribute('aria-busy','true');
+    const blocked=refreshMobileGuard();
+    if(blocked){showMobileStatus(blocked);return;}
+    if(!ready&&!prepareInFrame)return;
+    const endBuild=beginMobileBuild();
     try{
       if(handoffId&&!handoffRecord)throw Error('接力已失效，请回展厅版 SL03 重新带入。');
       const hasFilm=r=>r.layers.length||r.color;
@@ -587,10 +648,13 @@ if(mobileSupported){
       await new Promise(resolve=>setTimeout(resolve,0));
       const [{renderMobileAtlas},{saveMobile},profiles]=await deps;
       const id=modelEntry.id,profile=profiles[id];
+      const lateBlock=mobileInputBlock();
+      if(lateBlock)throw Error(lateBlock);
+      const expectedCoverage=expectedMobileCoverage();
       if(!profile?.localLayout)throw Error('此车型没有手机替换适配。');
       const {atlas,coverage,fallback,layout,projection}=renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},
-        {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm});
-      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishes,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm});
+        {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm,expectedCoverage});
+      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishes,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm,coverageVersion:COVERAGE_VERSION,expectedCoverage});
       if(prepareInFrame){replyToWrapPage();return;}
       const query=new URLSearchParams({model:id,offline:id});
       if(Number.isInteger(mobilePreset?.brightness)){
@@ -602,11 +666,11 @@ if(mobileSupported){
       if(prepareInFrame)replyToWrapPage(error.message);
       else showMobileStatus(error.message);
     }
-    finally{mobileBusy=false;mobileLink.removeAttribute('aria-busy');}
+    finally{endBuild();}
   };
   if(prepareInFrame)prepareSL03=offerUSB;
   mobileLink.addEventListener('click',event=>{
-    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    if(!mobileInputBlock()&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return;
     offerUSB(event);
   });
 }else if(modelEntry.id==='sl03'){
@@ -615,10 +679,12 @@ if(mobileSupported){
   mobileReport.textContent='可用 2022 款设计；手机替换按已适配的 2023 款 App 模型分区打包。';
   mobileLink.addEventListener('click',async event=>{
     event.preventDefault();
-    if(!ready||mobileBusy||pendingArtwork||loadingProject)return;
-    mobileBusy=true;
+    if(!ready||mobileBusy||refreshMobileGuard())return;
+    const endBuild=beginMobileBuild();
     try{
       const [{createAppDesign,HANDOFF_KEY},{saveMobile}]=await Promise.all([handoffModule(),import('./mobile-storage.js')]);
+      const lateBlock=mobileInputBlock();
+      if(lateBlock)throw Error(lateBlock);
       const {design,notes}=createAppDesign(serializeDesign(),customPaint()||customFinish());
       if(notes.length&&!window.confirm(`替换 App 车衣时不会带入：${notes.join('、')}。原设计不变，继续？`))return;
       if(!await saveToDevice())throw Error('未能保存展厅版设计，请先导出设计文件。');
@@ -629,7 +695,7 @@ if(mobileSupported){
     }catch(error){
       mobileReport.textContent=error.message;
       if($('tab-files').getAttribute('aria-selected')!=='true')selectTab($('tab-files'));
-    }finally{mobileBusy=false;}
+    }finally{endBuild();}
   });
 }else{
   mobileReport.textContent='此车型尚未接入手机替换。';
@@ -694,12 +760,12 @@ async function restoreDesign(data) {
 $('openProject').onchange=async event=>{
   const file=event.target.files[0];event.target.value='';
   if(!file||loadingProject)return;
-  loadingProject=true;
+  loadingProject=true;refreshMobileGuard();
   $('sample').disabled=true;
   let restored=false;
-  try{await restoreDesign(JSON.parse(await file.text()));restored=true;}
+  try{await restoreDesign(JSON.parse(await file.text()));failedArtwork.clear();restored=true;}
   catch(error){alert(`无法打开设计文件：${error.message}`);}
-  finally{loadingProject=false;$('sample').disabled=false;}
+  finally{loadingProject=false;$('sample').disabled=false;refreshMobileGuard();}
   if(restored)scheduleSave();
 };
 function scheduleSave(){

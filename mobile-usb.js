@@ -3,6 +3,7 @@ import {models} from './models/catalog.js';
 import {createWorkflow,digest} from './mobile-usb-core.js';
 import {readMobile} from './mobile-storage.js';
 import {isHandoffId} from './sl03-app-handoff.js';
+import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 
 const e=id=>document.getElementById(id);
 const status=message=>{e('status').textContent=message;};
@@ -21,7 +22,7 @@ let bridgeError='';
 async function prepareFromStudio(id){
   const key='local-usb:sl03-app:'+id;
   const cached=await readMobile(key);
-  if(cached)return cached;
+  if(cached?.coverageVersion===COVERAGE_VERSION)return cached;
   e('back').href='./?model=sl03';
   status('正在按手机模型准备 SL03 车衣，请保持网页打开。');
   const frame=document.createElement('iframe');
@@ -54,7 +55,8 @@ const draft=bridgeId
     ?await readMobile('local-usb:'+model).catch(()=>null):null;
 if(bridgeId&&!draft&&!bridgeError)bridgeError='未能准备车衣。请返回工作室重试。';
 const activeDraft=draft?.modelId===model&&draft.layout?.startsWith(profile.localLayout+':')
-  &&draft.projection instanceof Float32Array?draft:null;
+  &&draft.projection instanceof Float32Array&&draft.coverageVersion===COVERAGE_VERSION?draft:null;
+if(draft&&!activeDraft&&!bridgeError)bridgeError='这份车衣来自旧版，请回工作室重新准备，再连接手机替换。';
 if(activeDraft?.customPaint||activeDraft?.finishes)e('keep-paint').checked=false;
 let structure,overlayStructure,session,workflow,adapterModule,busy=false,worker,ready=false,delivery;
 const revisions=profile?[profile,...(profile.variants??[]).map(v=>({...profile,...v}))]:[];
