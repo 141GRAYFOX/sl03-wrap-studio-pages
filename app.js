@@ -1,7 +1,7 @@
 import {CityScene,cityTimes} from './city-scene.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {models,modelFor} from './models/catalog.js';
+import {models,modelFor,modelFromQuery,familyFor,yearsFor,setModelQuery,compatibleYearDesign} from './models/catalog.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 
@@ -25,13 +25,20 @@ for (const [index, tab] of tabs.entries()) {
     tabs[target].focus();
   });
 }
-const modelEntry=modelFor(new URL(location.href).searchParams.get('model'))??models[0];
+const modelEntry=modelFromQuery(new URL(location.href).searchParams);
 $('loading-title').textContent=`正在加载 ${modelEntry.name}`;
 const {default:model}=await modelEntry.load();
 const {regions,camera:cameraSpec,controls:modelControls}=model;
-const modelSelector=$('vehicleModel');
+const modelSelector=$('vehicleModel'),yearSelector=$('vehicleYear');
 for(const entry of models.filter(entry=>!entry.internal))modelSelector.add(new Option(entry.name,entry.id));
-modelSelector.value=modelEntry.id;
+const years=yearsFor(modelEntry);
+for(const entry of years)yearSelector.add(new Option(entry.year+' 款',String(entry.year)));
+yearSelector.hidden=$('vehicleYearLabel').hidden=years.length<2;
+function resetModelSelectors(){
+  modelSelector.value=familyFor(modelEntry);
+  yearSelector.value=String(modelEntry.year??'');
+}
+resetModelSelectors();
 $('paint').value=model.bodyColor;
 
 if(model.drawings){
@@ -515,6 +522,7 @@ if(mobileSupported){
   const deps=Promise.all([import('./mobile-local/render-atlas.js'),import('./mobile-storage.js'),
     fetch('./models/mobile-profiles.json').then(r=>{if(!r.ok)throw Error('车型配置加载失败');return r.json();})]);
   deps.catch(()=>{});
+  if(modelEntry.id==='sl03-app'&&!prepareInFrame)mobileReport.textContent='可替换已适配的 2023 款 App 模型缓存；玻璃和后视镜仅供网页预览。';
   const showMobileStatus=message=>{
     mobileReport.textContent=message;
     if($('tab-files').getAttribute('aria-selected')!=='true')selectTab($('tab-files'));
@@ -566,7 +574,7 @@ if(mobileSupported){
 }else if(modelEntry.id==='sl03'){
   mobileLink.textContent='替换 App 车衣';
   mobileLink.href='#sl03-replace';
-  mobileReport.textContent='继续用展厅版编辑，替换页会按 App 模型的对应分区自动准备车衣。';
+  mobileReport.textContent='可用 2022 款设计；手机替换按已适配的 2023 款 App 模型分区打包。';
   mobileLink.addEventListener('click',async event=>{
     event.preventDefault();
     if(!ready||mobileBusy||pendingArtwork||loadingProject)return;
@@ -598,6 +606,7 @@ async function readArtwork(item) {
     dataURL:item.dataURL,image:await decodeImage(item.dataURL)};
 }
 async function restoreDesign(data) {
+  data=compatibleYearDesign(data,modelEntry)??data;
   let sections;
   if(data?.format==='deepal-wrap-studio'&&data.version===1){
     if(data.modelId!==modelEntry.id){
@@ -679,12 +688,11 @@ function saveToDevice(){
   });
   return saveQueue;
 }
-$('vehicleModel').onchange=async event=>{
-  const requested=modelFor(event.target.value);
+async function selectModel(requested){
   if(!requested||requested.id===modelEntry.id)return;
   if(!ready||loadingProject||pendingArtwork){
-    modelSelector.value=modelEntry.id;
-    $('modelStatus').textContent='请等当前文件处理完成后再切换车型。';
+    resetModelSelectors();
+    $('modelStatus').textContent='请等当前文件处理完成后再切换车型或年款。';
     return;
   }
   const main=document.querySelector('main');
@@ -693,22 +701,25 @@ $('vehicleModel').onchange=async event=>{
   document.querySelector('header').inert=true;
   if(await saveToDevice()){
     const url=new URL(location.href);
-    url.searchParams.set('model',requested.id);
+    setModelQuery(url.searchParams,requested);
+    for(const key of ['fromSl03','prepareSl03','preset'])url.searchParams.delete(key);
     if(url.searchParams.has('scene')){
       if(city?.active)url.searchParams.set('time',cityTime);
       else for(const key of ['scene','time','view'])url.searchParams.delete(key);
     }
     location.assign(url);
   }else{
-    modelSelector.value=modelEntry.id;
+    resetModelSelectors();
     $('modelStatus').textContent='当前设计未能保存，请导出设计文件后再切换。';
     main.inert=false;
     document.querySelector('header').inert=false;
   }
-};
+}
+modelSelector.onchange=e=>selectModel(modelFor(e.target.value));
+yearSelector.onchange=e=>selectModel(years.find(entry=>String(entry.year)===e.target.value));
 window.addEventListener('pageshow',event=>{
   if(!event.persisted||!ready)return;
-  modelSelector.value=modelEntry.id;
+  resetModelSelectors();
   $('modelStatus').textContent='';
   document.querySelector('main').inert=false;
   document.querySelector('header').inert=false;
@@ -881,9 +892,14 @@ model.load({
       link.href='./?model=sl03';link.textContent='返回展厅版 SL03';
       status.append(link);
     }else{
-      const cached=await loadLocalDesign(modelEntry.id);
+      let cached=await loadLocalDesign(modelEntry.id), otherYear;
+      if(!cached)for(const entry of years){
+        if(entry.id===modelEntry.id)continue;
+        cached=compatibleYearDesign(await loadLocalDesign(entry.id),modelEntry);
+        if(cached){otherYear=entry.year;break;}
+      }
       if(cached && editGeneration===0)await restoreDesign(cached);
-      if(cached)$('cacheStatus').textContent='已读取此浏览器保存的设计';
+      if(cached)$('cacheStatus').textContent=otherYear?'已带入 '+otherYear+' 款设计，两款可分别保存':'已读取此浏览器保存的设计';
     }
     if(!handoffId&&mobileEditorParams.has('preset')){
       const {readMobile}=await import('./mobile-storage.js');

@@ -122,7 +122,7 @@ if(activeDraft){
 
 function refresh(){
   const selected=e('model').value;
-  e('back').href=selected?'./?model='+encodeURIComponent(selected==='sl03-app'?'sl03':selected):'./';
+  e('back').href=selected==='sl03-app'?(bridgeId?'./?model=sl03&year=2022':'./?model=sl03&year=2023'):selected?'./?model='+encodeURIComponent(selected):'./';
   e('model').disabled=busy||Boolean(session)||Boolean(activeDraft)||!selected;
   e('connect').disabled=busy||Boolean(session)||!adapterModule||!selected;
   e('disconnect').disabled=busy||!session;
