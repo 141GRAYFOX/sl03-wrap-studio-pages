@@ -14,6 +14,7 @@ const profiles=await fetch('./models/mobile-profiles.json').then(r=>{
 for(const {id,name} of models)if(Object.hasOwn(profiles,id))e('model').add(new Option(id==='sl03-app'?'深蓝 SL03':name,id));
 const params=new URL(location.href).searchParams;
 const model=params.get('model');
+const sl03EarlyQueue=model==='sl03-app'&&params.get('sl03FilmTest')==='queue';
 if(Object.hasOwn(profiles,model))e('model').value=model;
 const profile=profiles[model];
 const bridgeId=model==='sl03-app'&&isHandoffId(params.get('fromSl03'))?params.get('fromSl03'):null;
@@ -58,7 +59,7 @@ const activeDraft=draft?.modelId===model&&draft.layout?.startsWith(profile.local
 let structure,overlayStructure,session,workflow,adapterModule,busy=false,worker,ready=false,delivery;
 const revisions=profile?[profile,...(profile.variants??[]).map(v=>({...profile,...v}))]:[];
 async function loadStructure(profile,overlay=false){
-  const sha=overlay?profile.factoryOverlayStructureSha256:activeDraft.glassFilm?profile.glassStructureSha256:profile.structureSha256;
+  const sha=overlay?(sl03EarlyQueue?profile.factoryEarlyQueueStructureSha256:profile.factoryOverlayStructureSha256):activeDraft.glassFilm?profile.glassStructureSha256:profile.structureSha256;
   if(!/^[a-f0-9]{64}$/.test(sha))throw Error('该车型暂不支持自动适配。');
   const response=await fetch('./mobile-local/structures/'+model+'-'+sha.slice(0,12)+'.bin');
   if(!response.ok)throw Error('无法加载车型结构规则。');
@@ -79,6 +80,7 @@ if(profile?.keepMaterialSlots){
   e('keep-paint').checked=false;
   e('keep-paint').closest('label').hidden=!profile.factoryOverlayStructureSha256;
   e('device-note').textContent='SL03 普通模式未贴图处使用工作室底色。保留原厂车漆与贴图分区已通过真机测试。仅适配支持的模型版本。';
+  if(sl03EarlyQueue)e('device-note').textContent='当前为 SL03 保留原漆画质测试：勾选保留原厂车漆才使用测试渲染。未勾选仍走普通模式。';
   e('keep-paint-note').textContent='保留原厂车漆：原厂材质不变，只有有图案的地方叠加透明贴膜。';
 }
 e('device-note').hidden=!activeDraft||model==='s7';

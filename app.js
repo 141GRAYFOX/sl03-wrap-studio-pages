@@ -578,7 +578,9 @@ if(mobileSupported){
       if(!await saveToDevice())throw Error('未能保存展厅版设计，请先导出设计文件。');
       const id=crypto.randomUUID();
       await saveMobile(HANDOFF_KEY,{id,createdAt:Date.now(),design});
-      location.href='./mobile-usb.html?model=sl03-app&fromSl03='+encodeURIComponent(id);
+      const params=new URLSearchParams({model:'sl03-app',fromSl03:id});
+      if(mobileEditorParams.get('sl03FilmTest')==='queue')params.set('sl03FilmTest','queue');
+      location.href='./mobile-usb.html?'+params;
     }catch(error){
       mobileReport.textContent=error.message;
       if($('tab-files').getAttribute('aria-selected')!=='true')selectTab($('tab-files'));

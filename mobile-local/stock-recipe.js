@@ -48,7 +48,7 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels){
   if(p!==bytes||!seen||await sha256(result)!==skeletonSha256)throw Error('重建的模板校验失败，未改动手机。');
   const pixels=await getPixels();
   const rgba=pixels.rgba??pixels;
-  const bitmap=rgbaMipChain(rgba,4096,4096,7);
+  const bitmap=rgbaMipChain(rgba,4096,4096,7,recipe.factoryOverlay===true?{transparentTile:1024}:undefined);
   if(bitmap.length!==manifest.imageBytes)throw Error('贴图大小与原版适配不符。');
   result.set(bitmap,atlasStart);
   const output=pixels.mask?preservePaint(result,nodes,original.data,profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
