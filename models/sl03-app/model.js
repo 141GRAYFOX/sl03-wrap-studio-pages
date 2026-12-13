@@ -1,4 +1,5 @@
 import {nativePaintPanels} from './panel-seams.js';
+import {createSL03AppFinishes} from './finishes.js';
 import * as THREE from 'three';
 import {attachPivot,prefabParts,rigidWheel,splitSurface} from '../vehicle-parts.js';
 import {exteriorPaint,mark,normalizeVehicle,showroomModel,vehicleGlass} from '../showroom-model.js';
@@ -14,12 +15,21 @@ function assemble([gltf],color){
   const {objects,meshes}=prefabParts(gltf);
   normalizeVehicle(car,source,Math.PI);
   const paint=exteriorPaint(color), panes=[], folds=[[],[]], lights=new Map(), glass=new Map();
+  const finishPart=createSL03AppFinishes();
   function glaze(part,role){
-    if(!glass.has(role))glass.set(role,vehicleGlass(role));
+    if(!glass.has(role)){
+      const pane=vehicleGlass(role,role==='panorama'?.88:.82);
+      pane.color.set(role==='panorama'?0x20252e:0x252c35);
+      pane.clearcoat=.47;pane.clearcoatRoughness=.12;
+      glass.set(role,pane);
+    }
     return mark(part,role,glass.get(role));
   }
   for(const {part,path} of meshes){
     const name=path.split('/').at(-1),finish=part.material.name;
+    finishPart(part,finish);
+    // The Unity rear plate light card is a transparent effect, not physical trim.
+    if(name==='Trunk_UV'&&finish==='2_车灯_门把手灯')part.visible=false;
     const key=path.match(/\/Door_(LF|LB|RF|RB)(?:\/|$)/)?.[1];
     const side=keys.indexOf(key);
     if(finish.includes('玻璃')&&!finish.includes('镜')&&!finish.includes('灯')){

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 
 // Metallic response, clear coat and broad studio reflections calibrated separately.
 const rigs={
-  'sl03-app':{metal:.55,gloss:.24,coat:.56,band:.53,sky:1.25,tint:0xe2f1ff,sharedFilmLighting:true},
+  // Native SL03 paint uses metallic .724 and clear-coat ratio .186.
+  // The studio has its own environment; tune reflectance here, not the USB atlas.
+  'sl03-app':{metal:.62,gloss:.30,coat:.19,band:.30,sky:2.25,tint:0xe2f1ff,glass:{metal:.19,sky:3.15},sharedFilmLighting:true},
   s05:{metal:.65,gloss:.22,coat:.67,band:.65,sky:1.36,tint:0xe1ecfa,glass:{metal:.26,sky:1.92}},
   l06:{metal:.69,gloss:.21,coat:.78,band:.91,sky:1.44,tint:0xffe3f7},
   s7:{metal:.61,gloss:.25,coat:.52,band:.55,sky:1.19,tint:0xe2f1ff},
