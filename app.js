@@ -576,7 +576,7 @@ const handoffId=modelEntry.id==='sl03-app'?mobileEditorParams.get('fromSl03'):nu
 const prepareInFrame=Boolean(handoffId&&window.parent!==window&&mobileEditorParams.get('prepareSl03')==='1');
 const replyToWrapPage=error=>window.parent.postMessage({kind:'sl03-wrap-prepared',id:handoffId,error},location.origin);
 let handoffRecord,prepareSL03;
-const customFinish=()=>$('polished').checked||$('finish').value!=='gloss'||store.some(r=>r.finish!=='inherit');
+const finishPreviewOnly=()=>isSL03&&($('polished').checked||store.some(r=>(r.finish==='inherit'?$('finish').value:r.finish)!=='gloss'));
 const customPaint=()=>handoffRecord?.customPaint??($('paint').value.toLowerCase()!==model.bodyColor.toLowerCase());
 const handoffModule=()=>import('./sl03-app-handoff.js');
 
@@ -641,9 +641,9 @@ if(mobileSupported){
         key==='glass-roof'||key==='roof'||glass==='rear-only'||
         (glass==='side'&&(store[i].frontWindow||store[i].rearWindow))||
         (glass==='rear'&&!store[i].hideRearGlass)));
-      const finishes=modelEntry.id==='sl03-app'&&customFinish()?store.map(r=>
-        $('polished').checked?'polished':r.finish==='inherit'?$('finish').value:r.finish):null;
-      if(!store.some(hasFilm)&&!customPaint()&&!finishes)throw Error('请先添加图案或分区底色。仅恢复原版可使用下方链接。');
+      const previewFinish=finishPreviewOnly();
+      if(!store.some(hasFilm)&&!customPaint())throw Error(previewFinish?
+        'SL03 的质感设置只用于网页预览；如需替换，请先添加图案或底色。':'请先添加图案或分区底色。仅恢复原版可使用下方链接。');
       showMobileStatus('正在处理当前设计，请保持网页打开。');
       await new Promise(resolve=>setTimeout(resolve,0));
       const [{renderMobileAtlas},{saveMobile},profiles]=await deps;
@@ -654,7 +654,7 @@ if(mobileSupported){
       if(!profile?.localLayout)throw Error('此车型没有手机替换适配。');
       const {atlas,coverage,fallback,layout,projection}=renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},
         {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm,expectedCoverage});
-      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishes,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm,coverageVersion:COVERAGE_VERSION,expectedCoverage});
+      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishPreviewOnly:previewFinish,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm,coverageVersion:COVERAGE_VERSION,expectedCoverage});
       if(prepareInFrame){replyToWrapPage();return;}
       const query=new URLSearchParams({model:id,offline:id});
       if(Number.isInteger(mobilePreset?.brightness)){
@@ -685,7 +685,7 @@ if(mobileSupported){
       const [{createAppDesign,HANDOFF_KEY},{saveMobile}]=await Promise.all([handoffModule(),import('./mobile-storage.js')]);
       const lateBlock=mobileInputBlock();
       if(lateBlock)throw Error(lateBlock);
-      const {design,notes}=createAppDesign(serializeDesign(),customPaint()||customFinish());
+      const {design,notes}=createAppDesign(serializeDesign(),customPaint());
       if(notes.length&&!window.confirm(`替换 App 车衣时不会带入：${notes.join('、')}。原设计不变，继续？`))return;
       if(!await saveToDevice())throw Error('未能保存展厅版设计，请先导出设计文件。');
       const id=crypto.randomUUID();

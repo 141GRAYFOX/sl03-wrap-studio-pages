@@ -22,7 +22,7 @@ let bridgeError='';
 async function prepareFromStudio(id){
   const key='local-usb:sl03-app:'+id;
   const cached=await readMobile(key);
-  if(cached?.coverageVersion===COVERAGE_VERSION)return cached;
+  if(cached?.coverageVersion===COVERAGE_VERSION&&!cached.finishes)return cached;
   e('back').href='./?model=sl03';
   status('正在按手机模型准备 SL03 车衣，请保持网页打开。');
   const frame=document.createElement('iframe');
@@ -55,8 +55,10 @@ const draft=bridgeId
     ?await readMobile('local-usb:'+model).catch(()=>null):null;
 if(bridgeId&&!draft&&!bridgeError)bridgeError='未能准备车衣。请返回工作室重试。';
 const activeDraft=draft?.modelId===model&&draft.layout?.startsWith(profile.localLayout+':')
-  &&draft.projection instanceof Float32Array&&draft.coverageVersion===COVERAGE_VERSION?draft:null;
-if(draft&&!activeDraft&&!bridgeError)bridgeError='这份车衣来自旧版，请回工作室重新准备，再连接手机替换。';
+  &&draft.projection instanceof Float32Array&&draft.coverageVersion===COVERAGE_VERSION&&!draft.finishes?draft:null;
+if(draft&&!activeDraft&&!bridgeError)bridgeError=draft.finishes?
+  '这份草稿使用 SL03 的旧分区质感打包，请回工作室重新准备，以免机盖或前杠丢图。':
+  '这份车衣来自旧版，请回工作室重新准备，再连接手机替换。';
 if(activeDraft?.customPaint||activeDraft?.finishes)e('keep-paint').checked=false;
 let structure,overlayStructure,session,workflow,adapterModule,busy=false,worker,ready=false,delivery;
 const revisions=profile?[profile,...(profile.variants??[]).map(v=>({...profile,...v}))]:[];
@@ -81,6 +83,8 @@ async function loadStructure(profile,overlay=false){
 e('compatibility').textContent=enabled?'USB 调试授权只在手机上确认。':'请在电脑 Chrome 或 Edge 的 HTTPS 页面中打开此工具。';
 e('offline-build-area').hidden=!activeDraft;
 if(activeDraft?.glassFilm)e('design-scope').textContent='保留原玻璃，在选中的侧窗、后挡或天幕上叠加图案。设计与备份只保存在本机。';
+const finishNotice='你设置的 SL03 质感只在工作室预览，本次不写入 App。图案、支持的玻璃和底色照常写入。';
+if(activeDraft?.finishPreviewOnly)e('design-scope').textContent+=' '+finishNotice;
 e('paint-row').hidden=model!=='s7';
 if(profile?.keepMaterialSlots){
   e('keep-paint').checked=false;
@@ -225,7 +229,7 @@ e('apply').onclick=()=>run(async()=>{
   if(!workflow||!activeDraft||!ready||!structure)return;
   const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
   if(![brightness,paintBrightness].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('亮度请输入 5%–250% 的整数。');
-  if(!confirm('确认替换所选车型的车衣？原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'))return;
+  if(!confirm('确认替换所选车型的车衣？原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');
