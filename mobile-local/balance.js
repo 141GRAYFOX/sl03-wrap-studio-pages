@@ -4,8 +4,13 @@ export function transparentPaintAtlas(rgba,coverage,fallback,film){
     throw Error('透明车衣覆盖数据无效。');
   const base=fallback.map(x=>srgb[x]);
   for(let p=0;p<rgba.length;p+=4){
-    const alpha=coverage[p+1]===0&&coverage[p+3]===255?coverage[p]/255:0;
-    for(let c=0;c<3;c++)rgba[p+c]=alpha?encoded(Math.max(0,(srgb[rgba[p+c]]-(1-alpha)*base[c])/alpha)*film/100):0;
+    // Glass ink was composited over black. Only body ink includes the editor paint.
+    const glass=coverage[p+1]===255;
+    const alpha=(glass||coverage[p+1]===0)&&coverage[p+3]===255?coverage[p]/255:0;
+    for(let c=0;c<3;c++){
+      const background=glass?0:(1-alpha)*base[c];
+      rgba[p+c]=alpha?encoded(Math.max(0,(srgb[rgba[p+c]]-background)/alpha)*film/100):0;
+    }
     rgba[p+3]=Math.round(alpha*255);
   }
   return rgba;
@@ -16,12 +21,14 @@ const srgb=new Float32Array(256).map((_,i)=>i<=10?i/3294.6:((i/255+.055)/1.055)*
 const encoded=x=>{x=clamp(x);return Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055));};
 
 /** Convert the editor's composited color and coverage images to opaque native paint pixels. */
-export function balanceAtlas(rgba,coverage,fallback,film,paint,width=4096,tile=1024,glassFilm=false){
+export function balanceAtlas(rgba,coverage,fallback,film,paint,width=4096,tile=1024,glassFilm=false,modelId){
   if(rgba.length!==width*width*4||coverage.length!==rgba.length||width%tile||
      !Array.isArray(fallback)||fallback.length!==3||!fallback.every(x=>Number.isInteger(x)&&x>=0&&x<=255)||
      ![film,paint].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('贴图覆盖数据或亮度参数不匹配。');
   const base=fallback.map(x=>srgb[x]),body=base.map(x=>clamp(x*paint/100));
   const border=body.map(encoded);
+  // G318 uses tile 7 for the spare cover. S05 uses tile 10 for the spoiler.
+  const glassTiles=modelId==='g318'?[10,11,12,15]:modelId==='s05'?[7,11,12,15]:[7,10,11,12];
   const nearest=new Int32Array(tile*tile);
   function dist(source,x,y){
     if(!source)return 1e9;
@@ -29,10 +36,10 @@ export function balanceAtlas(rgba,coverage,fallback,film,paint,width=4096,tile=1
     return (sx-x)**2+(sy-y)**2;
   }
   for(let top=0;top<width;top+=tile)for(let left=0;left<width;left+=tile){
-    // The L06 glass layers occupy dedicated tiles. Black-backed linear ink
+    // The glass layers occupy dedicated tiles. Black-backed linear ink
     // is premultiplied during baking. Unity expects straight RGB and alpha.
     const slot=(width/tile-1-top/tile)*(width/tile)+left/tile;
-    if(glassFilm&&[7,10,11,12].includes(slot)){
+    if(glassFilm&&glassTiles.includes(slot)){
       for(let y=top;y<top+tile;y++)for(let x=left;x<left+tile;x++){
         const p=(y*width+x)*4;
         const alpha=coverage[p+1]===255&&coverage[p+3]===255?coverage[p]:0;

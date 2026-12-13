@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 const dir=new URL('../../assets/showroom/',import.meta.url).href;
 export const paintRoughness = {gloss: 0.32, satin: 0.45, matte: 0.8};
-export async function loadShowroom(renderer,onProgress){
+const studios=new WeakMap();
+export function loadShowroom(renderer,onProgress){
+ if(!studios.has(renderer)){
+   studios.set(renderer,buildShowroom(renderer,onProgress).catch(error=>{
+     studios.delete(renderer);
+     throw error;
+   }));
+ }
+ return studios.get(renderer).then(result=>{onProgress?.(1,1);return result;});
+}
+async function buildShowroom(renderer,onProgress){
  const response=await fetch(dir+'materials.json');if(!response.ok)throw Error('展厅材质配置加载失败');const config=await response.json();
  const keys=new Set();for(const v of Object.values(config))for(const key of ['aoMap','diffuseMap','normalMap','emissiveMap'])if(v[key])keys.add(v[key]);
  const faces=['89099009-decoded.png','89099010-decoded.png','89099008-decoded.png','89099011-decoded.png','89099006-decoded.png','89099007-decoded.png'];
@@ -12,7 +22,8 @@ export async function loadShowroom(renderer,onProgress){
  const loader=new THREE.TextureLoader(manager),maps={};
  const materials=Promise.all([...keys].map(async file=>{const tex=await loader.loadAsync(dir+file);tex.flipY=false;tex.colorSpace=(file==='89098876.jpg'||['89098979.jpg','89098980.jpg','89098981.jpg','89098982.jpg'].includes(file))?THREE.SRGBColorSpace:THREE.NoColorSpace;maps[file]=tex}));
  const [cube]=await Promise.all([new THREE.CubeTextureLoader(manager).setPath(dir).loadAsync(faces),materials]);
- cube.colorSpace=THREE.SRGBColorSpace;const pmrem=new THREE.PMREMGenerator(renderer);const env=pmrem.fromCubemap(cube).texture;pmrem.dispose();
+ cube.colorSpace=THREE.SRGBColorSpace;const pmrem=new THREE.PMREMGenerator(renderer);const env=pmrem.fromCubemap(cube).texture;pmrem.dispose();cube.dispose();
+ for(const texture of Object.values(maps))texture.userData.sharedShowroom=true;
  return {config,maps,env};
 }
 export function applyShowroom(car,showroom,paintColor,patch){

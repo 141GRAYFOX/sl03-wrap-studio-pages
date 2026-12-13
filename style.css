@@ -174,3 +174,5 @@ body:has(#tab-studio[aria-selected=true]):has(#cityTimes:not([hidden])) .artwork
 #cityTimes button::before { content:""; width:13px; height:13px; border-radius:50%; background:linear-gradient(#599cee,#effaff 73%,#93a4aa 73%) }
 #cityTimes [data-time=sunset]::before { background:linear-gradient(#915c98,#ffa061 55%,#ffdda6 73%,#815346 73%) }
 #cityTimes [data-time=night]::before { background:radial-gradient(circle at 65% 30%,#dceaff 9%,transparent 13%),linear-gradient(#192947,#5778b8 73%,#d9a563 73%) }
+
+#regions button[hidden], #projectionControls[hidden], .row[hidden], .check[hidden] { display:none !important }

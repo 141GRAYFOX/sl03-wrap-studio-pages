@@ -10,17 +10,17 @@ const hashes={
 };
 
 const glassHashes={
-  cc:'bfb7cb81fdc1e6f13f615bae72812725ec9438f2b099f644c366e61b8ff8474d',
-  pp:'dc700e85395407645f8f61b789cda1f4b218a2e0427b2abf2c59794353f51b06',
-  pc:'1e4744cd4a826258ffed956555636b82f77b96cf757829459f5718426c4db09e',
-  cp:'87c02394c40cae2eea74b9a3e62eda5a2c279e7a6a4a357325c23e1c7b8eb3d8',
+  cc:'bc90004a5e256833e8379be534d4b702723c2c469869cd8e4f87fc3401b218da',
+  pp:'0bd2d4db6ca55d182b945580eee8efb1723fda43da4d3129d10fc52da4d5a0fa',
+  pc:'3b8fd015b1c72238465a735c1fae2b1f00b24144b623dc4e58e1881b32814d94',
+  cp:'62e35e0d1e3cef4c157addba44aed091e9c3671f2186c16ea77681d5f302134b',
 };
 
 export function projectionHash(plan,layout){
   if(typeof plan?.layout!=='string'||typeof layout!=='string')return null;
   if(plan.layout===layout)return plan.skeletonSha256;
   const prefix='l06-opaque-v1:';
-  const glass=plan.cornerCount===279234&&plan.skeletonSha256===glassHashes.cc;
+  const glass=plan.cornerCount===281022&&plan.skeletonSha256===glassHashes.cc;
   if(plan.manifest?.modelId!=='l06'||(!glass&&(plan.cornerCount!==268212||
      plan.skeletonSha256!=='9e785ffe4bb11d3687b2d4818a3c5b43a1894eaeb99dbd7eb41e76fd2f55ccb3'))||
      !plan.layout.startsWith(prefix))return null;

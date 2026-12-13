@@ -31,9 +31,9 @@ self.onmessage=async ({data})=>{
         const mask=await localPng(draft.coverage);
         const source=await localPng(draft.atlas);
         const overlay=recipe.factoryOverlay===true;
-        if(overlay&&(draft.modelId!=='sl03-app'||draft.glassFilm))throw Error('原车漆实验方案不支持当前设计。');
+        if(overlay&&draft.modelId!=='sl03-app')throw Error('原厂车漆适配规则与车型不匹配。');
         const rgba=overlay?transparentPaintAtlas(source,mask,draft.fallback,brightness):
-          balanceAtlas(source,mask,draft.fallback,brightness,paintBrightness,4096,1024,draft.glassFilm===true);
+          balanceAtlas(source,mask,draft.fallback,brightness,paintBrightness,4096,1024,draft.glassFilm===true,draft.modelId);
         return {rgba,mask:!overlay&&data.keepPaint?mask:null};
       });
       self.postMessage({bundle:result.bundle.buffer,manifest:result.manifest},[result.bundle.buffer]);

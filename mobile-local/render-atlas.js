@@ -1,19 +1,35 @@
 import {wrapMaterialPatch,FRONT_SIDE_GLASS} from '../models/sl03/wrap-surfaces.js';
 
-export function mobileAtlasLayout(uniforms,modelId){
+// Sample in the editor projection, but always write into the native recipe's UV chart.
+// SL03 keeps the original curved bumper tile even for a planar editor layer.
+const fixedBumper=(modelId,id)=>modelId==='sl03-app'&&id===2;
+const mirrorTile=id=>id===8||id===9;
+export function mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides){
   const round=n=>Math.round(n*1e6)/1e6;
-  return modelId+'-opaque-v1:'+JSON.stringify(uniforms.wrapBounds.value.map((v,i)=>
-    [uniforms.wrapOptions.value[i].x>.5,...[v.x,v.y,v.z,v.w].map(round)]));
+  return modelId+'-opaque-v1:'+JSON.stringify(uniforms.wrapBounds.value.map((v,i)=>{
+    const curved=mirrorTile(i)?modelId==="sl03-app":fixedBumper(modelId,i)||(fixedSides&&i<2)||uniforms.wrapOptions.value[i].x>.5;
+    const side=i<2&&curved&&surfaces?.regions[i].curved;
+    const box=mirrorTile(i)||fixedBumper(modelId,i)||(i>=3&&uniforms.wrapOptions.value[i].x<0)?surfaces?.regions[i]?.[curved?"curved":"planar"]:side&&(side.atlasBounds||(fixedSides&&side));
+    const values=box?[box.min.x,box.min.y,box.size.x,box.size.y]:[v.x,v.y,v.z,v.w];
+    return [curved,...values.map(round)];
+  }));
 }
 
 export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{modelId,profile,paintHex,buildMapping=false,fixedOpaque=false,captureProjection=false,glassFilm=false}){
     const TILE=1024,N=4,SIZE=TILE*N,padding=10;
-    const chartId=(id,kind)=>kind===1?10+id:kind===2?12:kind===4?13+id:id;
+    const chartId=(id,kind)=>{
+      // Keep S05's spoiler (10) and G318's spare cover (7) out of the glass tiles.
+      if(kind===3&&modelId==='g318')return 15;
+      if(kind===1||kind===FRONT_SIDE_GLASS)return modelId==='s05'&&id===0?15:10+id;
+      return kind===2?12:kind===4?13+id:id;
+    };
+    // Sample artwork in the selected mode while packing into the verified stock UV layout.
+    const fixedSides=fixedOpaque&&modelId!=='l06';
     const cfg=uniforms.wrapOptions.value;
     const active=id=>store[id].layers.length>0||!!store[id].color;
     const need=(id,kind)=>{
-      if(id<0||kind===FRONT_SIDE_GLASS||(profile.keepMaterialSlots&&fixedOpaque&&id>=8))return false;
-      if(fixedOpaque)return (modelId==='l06'&&glassFilm)||kind===0||kind>3;
+      if(id<0||(kind===FRONT_SIDE_GLASS&&!glassFilm))return false;
+      if(fixedOpaque)return glassFilm||kind===0||kind>3;
       if((kind===1||kind===2)&&cfg[id].y%2<.5)return false;
       return active(id)||((kind===3||kind===4)&&active(5))||((id===2||kind===5)&&(active(0)||active(1)));
     };
@@ -34,22 +50,30 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
         if(!need(id,kind))continue;
         const slot=chartId(id,kind);
         // The roof and roof glass share one coordinate chart. Other glass is kept in separate tiles.
-        const glass=kind>=1&&kind<=3;
+        const glass=(kind>=1&&kind<=3)||kind===FRONT_SIDE_GLASS;
         const tint=glass&&glassFilm?new THREE.Color(0):glass?new THREE.Color().setRGB(.025,.034,.048):paint;
         if(glass){isGlass=true;glassSurface[slot]=(glassSurface[slot]||0)+1;}
         const editorBox=uniforms.wrapBounds.value[id];
         // Spoiler atlas covers the whole part; only the central area is
         // editable as separate artwork. The same shader paints both end caps.
-        const extent=surfaces.regions[id]?.[store[id].mode]?.atlasBounds;
+        const curved=fixedOpaque&&mirrorTile(id)?modelId==="sl03-app":(fixedOpaque&&fixedBumper(modelId,id))||(fixedSides&&id<2)||cfg[id].x>.5;
+        const chart=surfaces.regions[id]?.[curved?'curved':'planar'];
+        const extent=chart?.atlasBounds||((fixedSides&&id<2||fixedOpaque&&(mirrorTile(id)||fixedBumper(modelId,id)||cfg[id].x<0))&&chart);
         const box=extent?{x:extent.min.x,y:extent.min.y,z:extent.size.x,w:extent.size.y}:editorBox;
         for(let j=0;j<3;j++){
           const n=i+j;
           const [x,y,z,w]=Array.from(attrs.wrapCoords.array.subarray(n*4,n*4+4));
           const front=Array.from(attrs.wrapFrontSides.array.subarray(n*4,n*4+4));
-          const mirror=(id===8||id===9)&&cfg[id].x<.5;
+          const mirror=mirrorTile(id)&&!curved;
           const scale=mirror?1.8/(1.8-front[0]):1;
-          const [u,v]=cfg[id].x>.5?[z,w]:[x*scale,y*scale];
-          const nearU=(u-box.x)/box.z,nearV=(v-box.y)/box.w;
+          const stock=id<2&&curved&&part.geometry.userData.stockSideUV;
+          const [u,v]=stock?[stock[n*2],stock[n*2+1]]:curved?[z,w]:[x*scale,y*scale];
+          let nearU=(u-box.x)/box.z,nearV=(v-box.y)/box.w;
+          // The S05 panorama extends beyond the editable area at its leading edge.
+          if(modelId==='s05'&&kind===3){
+            nearU=(nearU+.02)/1.04;
+            nearV=(nearV+.11)/1.12;
+          }
           const px=((slot%N)*TILE+padding+nearU*(TILE-2*padding))/SIZE;
           const py=(Math.floor(slot/N)*TILE+padding+nearV*(TILE-2*padding))/SIZE;
           values.position.push(px*2-1,py*2-1,0);
@@ -75,7 +99,7 @@ void main(){
   resultColor=vec4(encoded,diffuseColor.a);
 }`;
     const generated={uniforms:{},vertexShader:'',fragmentShader:fragment};
-    const hook={};wrapMaterialPatch(uniforms,{frontCenter:0,roofGlassStart:-3,displayPlate:false,s05RearTurn:modelId==='s05',regionCount:store.length})(hook);hook.onBeforeCompile(generated);
+    const hook={};wrapMaterialPatch(uniforms,{frontCenter:0,sl03Front:modelId==="sl03-app",roofGlassStart:modelId==='s05'?-.14:-3,displayPlate:false,s05RearTurn:modelId==='s05',regionCount:store.length})(hook);hook.onBeforeCompile(generated);
     const material=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:generated.uniforms,
       side:THREE.DoubleSide,depthTest:false,depthWrite:false,
       vertexShader:`in vec3 r;in vec4 p;in vec4 s;in vec2 m;in vec4 base;
@@ -109,7 +133,7 @@ void main(){vWrapRest=r;vWrapCoords=p;vWrapFrontSides=s;vWrapMark=m;surfaceBase=
       coverage=renderAtlas();
     }
     const fallback=[paint.r,paint.g,paint.b].map(v=>Math.round(255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)));
-    return {parts:byPart,atlas,coverage,fallback,glassSurface,projection:projection&&new Float32Array(projection),layout:fixedOpaque?mobileAtlasLayout(uniforms,modelId):null};
+    return {parts:byPart,atlas,coverage,fallback,glassSurface,projection:projection&&new Float32Array(projection),layout:fixedOpaque?mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides):null};
     }finally{
       renderer.setRenderTarget(priorTarget);renderer.setClearColor(priorColor,priorAlpha);
       target.dispose();geometry.dispose();material.dispose();

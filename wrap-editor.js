@@ -134,7 +134,7 @@ export function renderArtwork(region, layers, {canvas,texture,previewTexture,pre
 
 const limitOffset = value => clamp(Math.round(value*10)/10,-150,150);
 
-export function artworkInteractions({stage, canvas, camera, orbit, surfaceTools, getSurfaces, getRegion, getLayer, getState, selectRegion, onChange, canEdit, showFrame}) {
+export function artworkInteractions({signal, stage, canvas, camera, orbit, surfaceTools, getSurfaces, getRegion, getLayer, getState, selectRegion, onChange, canEdit, showFrame}) {
   const {projectPoint,regionPoint}=surfaceTools;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -150,8 +150,16 @@ export function artworkInteractions({stage, canvas, camera, orbit, surfaceTools,
       candidate.object.visible && !candidate.object.material.clippingPlanes?.some(plane=>plane.distanceToPoint(candidate.point)<0));
     const selected=drag?.id??getRegion();
     const selectedRegion=getRegion();
-    return surfaceTools.hit(hit,{getState,surfaces,selectedRegion,selectedLayer:getLayer(selectedRegion),
+    const wrapped=surfaceTools.hit(hit,{getState,surfaces,selectedRegion,selectedLayer:getLayer(selectedRegion),
       preferredRegion:getLayer(selected)?.image?selected:undefined});
+    if(wrapped && surfaces.regions[wrapped.id]?.projectionPlane)wrapped.uv=projectPoint(surfaces.regions[wrapped.id],wrapped.rest);
+    if(selected===3 && getState(3).bleed>0 && getLayer(3)?.image && wrapped?.id<2 &&
+       !wrapped.glass && wrapped.rest.x>2.09){
+      const rear=surfaces.regions[3],uv=surfaceTools.projectPoint(rear,wrapped.rest);
+      if(uv.x>=rear.min.x && uv.x<=rear.max.x && uv.y>=rear.min.y && uv.y<=rear.max.y)
+        return {...wrapped,id:3,uv};
+    }
+    return wrapped;
   }
   function readFrame() {
     if (!canEdit()) return null;
@@ -184,7 +192,7 @@ export function artworkInteractions({stage, canvas, camera, orbit, surfaceTools,
     orbit.enabled = true;
     stage.classList.remove('dragging');
   }
-  const overlay = createArtworkTransform(stage,{
+  const overlay = createArtworkTransform(stage,{signal,
     getFrame() {
       const frame = readFrame();
       if (!frame) return null;
@@ -266,7 +274,7 @@ export function artworkInteractions({stage, canvas, camera, orbit, surfaceTools,
     orbit.enabled = false;
     stage.classList.add('dragging');
     canvas.setPointerCapture(event.pointerId);
-  },true);
+  },{capture:true,signal});
   canvas.addEventListener('pointermove',event => {
     if (drag?.pointer !== event.pointerId) return;
     event.stopImmediatePropagation();
@@ -283,14 +291,14 @@ export function artworkInteractions({stage, canvas, camera, orbit, surfaceTools,
       updateOffsets(drag,delta);
       onChange(drag.id);
     }
-  },true);
+  },{capture:true,signal});
   function endDrag(event) {
     if (drag?.pointer !== event.pointerId) return;
     event.stopImmediatePropagation();
     finish();
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
   }
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,endDrag,true);
-  window.addEventListener('blur',finish);
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,endDrag,{capture:true,signal});
+  window.addEventListener('blur',finish,{signal});
   return overlay;
 }

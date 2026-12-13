@@ -46,12 +46,27 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels){
     }else p+=structuralWrite(op,p);
   }
   if(p!==bytes||!seen||await sha256(result)!==skeletonSha256)throw Error('重建的模板校验失败，未改动手机。');
+  // Only authenticated plans supply byte offsets. Designs select named values.
+  if(recipe.finishOffsets||draft.finishes){
+    if(modelId!=='sl03-app'||!recipe.finishOffsets||!Array.isArray(draft.finishes)||draft.finishes.length!==10)
+      throw Error('分区质感与手机材质不匹配。');
+    const smoothness={gloss:.68,satin:.55,matte:.20,polished:.90};
+    const view=new DataView(result.buffer);
+    for(const [region,offset] of Object.entries(recipe.finishOffsets)){
+      const name=draft.finishes[({10:0,11:1,12:6})[region]??region],at=file.offset+offset;
+      if(!/^(?:[0-9]|1[012])$/.test(region)||!Object.hasOwn(smoothness,name)||!int(offset,file.length-4)||
+         (at<atlasStart+manifest.imageBytes&&at+4>atlasStart)||
+         view.getFloat32(at,true)!==Math.fround(recipe.factoryOverlay||region==7||region>=10 ? .20 : .68))
+        throw Error('分区材质位置校验失败。');
+      view.setFloat32(at,smoothness[name],true);
+    }
+  }
   const pixels=await getPixels();
   const rgba=pixels.rgba??pixels;
-  const bitmap=rgbaMipChain(rgba,4096,4096,7,recipe.factoryOverlay===true?{transparentTile:1024}:undefined);
+  const bitmap=rgbaMipChain(rgba,4096,4096,7,recipe.factoryOverlay===true||draft.glassFilm?{transparentTile:1024}:undefined);
   if(bitmap.length!==manifest.imageBytes)throw Error('贴图大小与原版适配不符。');
   result.set(bitmap,atlasStart);
-  const output=pixels.mask?preservePaint(result,nodes,original.data,profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
+  const output=pixels.mask?preservePaint(result,nodes,original.data,draft.glassFilm?modelId+'Glass':profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
   const bundle=writeBundle({player,engine,...output});
   return {bundle,manifest:{format:'deepal-wrap-bundle-v1',modelId,stockSha256:stockHash,bundleSha256:await sha256(bundle)}};
 }

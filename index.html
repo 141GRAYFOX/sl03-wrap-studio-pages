@@ -11,7 +11,11 @@
   </div>
   <section class="tool-panel" id="panel-artwork" role="tabpanel" aria-labelledby="tab-artwork">
     <div class="group"><label>编辑区域</label><div class="regions" id="regions"></div></div><div class="group"><label for="file">上传图案</label><label class="upload" for="file"><b>＋</b><span>选择 PNG / JPG / WebP，可多选</span><small>透明 PNG 可保留透明背景</small></label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><div class="filename" id="filename" role="status">尚未选择图片</div><p id="imageInfo" class="minor"></p><button id="sample" type="button">试用示例图案</button><div id="layers" class="layer-list" aria-label="当前区域的图层"></div><div class="layer-actions"><button id="liftLayer">上移图层</button><button id="lowerLayer">下移图层</button></div></div><div class="group controls"><div class="transform-fields"><div><div class="row"><label for="scaleNumber">缩放</label><span class="scale-percent"><input type="number" id="scaleNumber" step="any" value="100" aria-label="缩放百分比"><span aria-hidden="true">%</span></span></div><input type="range" id="scale" min="1" max="300" step="any" value="100" aria-label="缩放滑杆"></div><div><div class="row"><label for="angle">旋转</label><output id="angleVal">0°</output></div><input type="range" id="angle" min="-180" max="180" step="0.1" value="0"></div><div><div class="row"><label for="x">水平位置</label><output id="xVal">0</output></div><input type="range" id="x" min="-150" max="150" step="0.1" value="0"></div><div><div class="row"><label for="y">垂直位置</label><output id="yVal">0</output></div><input type="range" id="y" min="-150" max="150" step="0.1" value="0"></div></div><div class="row"><label for="mapping">放置方式</label><select id="mapping"><option value="single">单张图案</option><option value="cover">单图覆盖本区</option><option value="repeat">本区重复铺满</option><option value="mirror">本区镜像铺满</option></select></div><div class="layer-actions"><button id="cover">铺满本区</button><button id="clear">删除选中图片</button><button id="resetArtwork">重置选中图片</button></div>
-<div id="projectionControls" hidden><div class="row"><label id="projectionLabel" for="projection">贴合方式</label><select id="projection"></select></div><button type="button" id="mirrorCloseup" class="wide" hidden></button></div><div id="bleedControls" hidden><div class="row"><label for="rearBleed">车尾图案外溢</label><output id="bleedValue">0 mm</output></div><input id="rearBleed" type="range" min="0" max="160" step="5" value="0"><p class="minor">向左右和下方延伸。选「铺满本区」可覆盖下方窄条。</p></div><div id="tailgateControls" hidden><label class="check"><input type="checkbox" id="hideRearGlass" checked> 后挡风玻璃不显示图案</label></div><div id="sideControls" hidden><label class="check"><input type="checkbox" id="frontWindow"> 图案覆盖前侧窗（仅网页预览）</label><label class="check"><input type="checkbox" id="rearWindow"> 图案覆盖后车窗和后侧小窗</label></div><p class="minor" id="glassPreviewScope" hidden></p>
+<div id="projectionControls" hidden><div class="row"><label id="projectionLabel" for="projection">贴合方式</label><select id="projection"></select></div><p class="minor" id="projectionHint" hidden>平面图选平面投影，带透视的效果图可选屏幕投影。屏幕投影使用标注的固定视角，转动车辆不会改变贴图。</p><button type="button" id="mirrorCloseup" class="wide" hidden></button></div><div id="frontControls" hidden>
+<div class="row"><label for="frontOverlap">前杠拼接范围</label><output id="frontValue" for="frontOverlap">0 mm</output></div>
+<input id="frontOverlap" type="range" min="-200" max="200" step="5" value="0">
+<p class="minor">向左让侧图多露出，向右让前杠图向两侧延伸。0 mm 为默认位置。正视图建议选平面投影，展开图选沿曲面展开。</p>
+</div><div id="bleedControls" hidden><div class="row"><label for="rearBleed">车尾图案外溢</label><output id="bleedValue">0 mm</output></div><input id="rearBleed" type="range" min="0" max="160" step="5" value="0"><p class="minor">向左右和下方延伸。选「铺满本区」可覆盖下方窄条。</p></div><div id="tailgateControls" hidden><label class="check"><input type="checkbox" id="hideRearGlass" checked> 后挡风玻璃不显示图案</label></div><div id="sideControls" hidden><label class="check"><input type="checkbox" id="frontWindow"> 图案覆盖前侧窗</label><label class="check"><input type="checkbox" id="rearWindow"> 图案覆盖后车窗和后侧小窗</label></div><p class="minor" id="glassPreviewScope" hidden></p>
 <div class="row"><label for="regionColor">本区底色</label><input id="regionColor" type="color" value="#ffffff"><button id="resetRegionColor">沿用车身</button></div><div class="row"><label for="regionFinish">本区质感</label><select id="regionFinish"><option value="inherit">沿用车身</option><option value="gloss">亮面</option><option value="satin">缎面</option><option value="matte">哑光</option></select></div></div>
   </section>
   <section class="tool-panel" id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" hidden>
@@ -48,7 +52,7 @@
             <p>回到「设置」，搜索「开发者选项」，或在「系统」「更多设置」中找。打开开发者选项总开关，再打开「USB 调试」并确认。解锁手机后接上数据线。</p>
           </li>
           <li><strong>从工作室带入设计</strong>
-            <p>选择与手机一致的车型。在「车衣」里给车漆区域添加图案或设置分区底色，L06 可为后侧窗、后挡和天幕添加图案，其他车型请关闭车窗贴图。G318 的「车顶」只写入漆面，请将「后挡」留空。</p>
+            <p>选择与手机一致的车型。可为车漆、前后侧窗、后挡和天幕添加图案。侧窗需在车身侧面勾选覆盖。仅支持已匹配的 App 缓存版本。</p>
             <p>建议先在「文件」里点「保存设计文件」，再点车型选择框下的「替换 App 车衣」。</p>
           </li>
           <li><strong>连接并授权</strong>
@@ -91,7 +95,7 @@
 <footer class="contact">
   <a id="addQQ" href="tencent://AddContact/?fromId=45&amp;fromSubId=1&amp;subcmd=all&amp;uin=176061840" title="用 QQ 添加好友，未能打开时可复制号码搜索">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M19 6v6m-3-3h6"/></svg>
-    加我 QQ <span id="qqNumber">176061840</span>
+    加我 QQ，反馈使用情况 <span id="qqNumber">176061840</span>
   </a>
   <button type="button" id="copyQQ" title="复制 QQ 号" aria-label="复制 QQ 号" aria-live="polite">复制</button>
 </footer>

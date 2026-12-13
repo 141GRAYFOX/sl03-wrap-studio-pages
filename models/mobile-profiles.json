@@ -1,7 +1,7 @@
 {
   "s7": {
     "cache": "s7",
-    "variants": [{"sha256":"ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9","structureSha256":"0046a85b466894b5c1074c0ee1a2aa3be41e5b295474ed2991093538e21db2ce","paintLayout":"s7Split"}],
+    "variants": [{"sha256":"ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9","glassStructureSha256":"fef429c6a29dbb9f237f758c845cc4d1a1f01c1b41ba459e73654ee5b348dc1f","structureSha256":"0046a85b466894b5c1074c0ee1a2aa3be41e5b295474ed2991093538e21db2ce","paintLayout":"s7Split"}],
     "localLayout": "s7-opaque-v1",
     "structureSha256": "4b8119023180f5ef259f7185fe584def75692f0576ab23dfdd1f88097c1e7be0",
     "sha256": "1ee3c35f96b3154d48792d99f68e31771dbdcaad195252239cb5664a40b6ffd8",
@@ -13,7 +13,7 @@
   },
   "l06": {
     "cache": "l06",
-    "glassStructureSha256": "c4722a70530881df00fc8f833b844354120f0f72c143b68d832f8b262f7ae1ad",
+    "glassStructureSha256": "6edd00b611d4a7868404921b8bcf09319bdc54757ac99656261d9a7950506e40",
     "localLayout": "l06-opaque-v1",
     "structureSha256": "8ea2a32b42f3be86c5a173b200620abe691883622de19e42910743eabeef8c7a",
     "sourceGeometry": "local-mirror-x",
@@ -22,6 +22,7 @@
     "paintPresets": ["CarPaintChange", "CarPaintChangeWhite", "CarPaintChangeBlack"]
   },
   "g318": {
+    "glassStructureSha256": "492d47c064122b379ad31f2a553da759bca7749bbca7064651956074329c1005",
     "cache": "g318_orv",
     "localLayout": "g318-opaque-v1",
     "structureSha256": "736f26173a32ad5f21a65ea8b047b7ccfc4157bd9f409c09d94f18a5f3d740d1",
@@ -31,6 +32,7 @@
     "paintPresets": ["CarPaintChange"]
   },
   "s05": {
+    "glassStructureSha256": "f6f8fe0cc2c0f527d4d85ac77e2b16684c0f4f91a2edde6534ec5eec3314767e",
     "cache": "s05_2025",
     "paintLayout": "s05StockSpoilerSeam",
     "localLayout": "s05-opaque-v1",
@@ -41,14 +43,42 @@
     "structureSha256": "738e3b95ce54a6e92f8f542286dbfa14fdda0592aa5687fbfe8724ac5e728e74"
   },
   "sl03-app": {
+    "variants": [
+      {
+        "cache": "sl03_2025",
+        "sha256": "1e04366ca861ac55d18167306cadc36c49e354ee752590be43ef486e8afaa7ea",
+        "paintMaterialIds": [
+          "1713496803404688800"
+        ],
+        "glassMaterialId": "8012776938040681270",
+        "structureSha256": "1c819885a8a7eb5532838065a37a5a0445baf93d407765ae67403d854aedcf3c",
+        "glassStructureSha256": "abba6ecfaf392bab08002680a9a92f5c005258486dedfaca7ee139357507bbab",
+        "factoryOverlayStructureSha256": "cc649ccaf9961f64b7df4f0905d3e347ae8b145913d9a89588789dca6d86e76a",
+        "factoryGlassOverlayStructureSha256": "77cb1dbf9c17b7955e5700486b732b8893a812c7d6949f465311d869a6bf5f3b",
+        "finishLayouts": {
+          "structureSha256": "649757843da97c6560b031989845c394b02faf9988758cd0ea1a308922d135cc",
+          "glassStructureSha256": "6c4f82d736f30b7b02eb9a77f2b2b4c4fb2bac84aa9528c6e44a28d47627495d",
+          "factoryOverlayStructureSha256": "dd49b125ccfe7664c81fc81780f2b6539ea42766b81340be68a9caa9afc617ab",
+          "factoryGlassOverlayStructureSha256": "bf74f7789ef80b017c363172a5b4bf3a5b888c61417ffedbcd42d3d726183c81"
+        }
+      }
+    ],
+    "finishLayouts": {
+      "structureSha256": "ff58226d411061763a5494237d6d6acb4250800d4ccad5b560c5da05c69f5ef6",
+      "glassStructureSha256": "74be5c2896cc1af2ff42b7417c5a78e7dbbd15ad306372235f26a8b2af85c389",
+      "factoryOverlayStructureSha256": "b506601d42b4fa1a5fa4f0fee67a0fa93c4116d9057501641322d89071b80750",
+      "factoryGlassOverlayStructureSha256": "91a81167081065d0c513130dde139132cd0d07b7619b9d955d85e9eb3e0331d9"
+    },
+    "glassStructureSha256": "a1ac3462cf4b2c37443761c008f12f1ba2aecc9bc7bc2b5c8792d77b4fe57a66",
     "cache": "sl03",
     "keepMaterialSlots": true,
-    "factoryOverlayStructureSha256": "a307a71085118d5675cee1366cc2085564148a5ed4ace27ba48a24e2e2d3c05e",
+    "factoryGlassOverlayStructureSha256": "5820113955553fbb5bbeabf99dcbfd7a7235e1a288911d007515fd6f43a5dad3",
+    "factoryOverlayStructureSha256": "4e5cc2663824f649acf34f0ef7701378c10b03924dcd61970befe5448e059926",
     "localLayout": "sl03-app-opaque-v1",
     "sourceGeometry": "local-mirror-x",
     "sha256": "3cd5ac747a3f7985c3877e23363f4d5e768bde3154b173c267bbbf54dd9c7b13",
     "paintMaterial": "1_车身_车漆",
     "paintPresets": [],
-    "structureSha256": "fc200febbc4ec3d00b5afb2323dbe02099eccd8f3f41f645a3a4e2314b02675b"
+    "structureSha256": "9b15dec40b431d03e88e07e58f68179765de9dcfb22cd2f18383b56f7b233ef4"
   }
 }

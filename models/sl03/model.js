@@ -11,12 +11,13 @@ import {createVehicleMotion,createVehicleDetails} from './vehicle-motion.js';
 import {createStudioEffects} from './studio-effects.js';
 
 const sideProjection = {label:'侧面贴合方式', options:{curved:'沿曲面展开',planar:'平面投影'}};
+const frontProjection = {label:'前杠贴合方式',options:{curved:'沿曲面展开',planar:'平面投影'}};
 const mirrorProjection = {label:'镜壳贴图方式', options:{planar:'近看保形',curved:'沿曲面包覆'}, closeup:'近看后视镜'};
 const regionKeys = ['left-side','right-side','front-bumper','rear','hood','roof','tailgate','glass-roof','left-mirror','right-mirror'];
 const regions = regionKeys.map((key,id)=>({
-  key,label:regionNames[id],hidden:id===5,previewOnly:id===7,
+  key,label:regionNames[id],hidden:id===5,
   defaultMode:isSide(id)||id===2?'curved':'planar',
-  projection:isSide(id)?sideProjection:isMirror(id)?mirrorProjection:null,
+  projection:id===2?frontProjection:isSide(id)?sideProjection:isMirror(id)?mirrorProjection:null,
   glass:isSide(id)?'side':id===TAILGATE_REGION?'rear':null
 }));
 
@@ -26,7 +27,8 @@ const drawing = new URL('../../downloads/sl03-ten-view-dimensions',import.meta.u
 
 function createUniforms(textures) {
   const uniforms = {
-    rearBleed:{value:0},
+    rearBleed:{value:new THREE.Vector2()},frontOverlap:{value:0},
+    wrapViews:{value:textures.map(()=>new THREE.Matrix4())},
     wrapBounds:{value:textures.map(()=>new THREE.Vector4(0,0,1,1))},
     wrapOptions:{value:textures.map(()=>new THREE.Vector4(0,0,0,-1))},
     wrapColors:{value:textures.map(()=>new THREE.Color('#ffffff'))},
@@ -37,13 +39,17 @@ function createUniforms(textures) {
 }
 
 function updateRegion({region,id,state,uniforms,polished}) {
+  region.baseAxis??=region.axis;
+  region.projectionPlane=region[state.mode].projectionPlane;
   region.mode=state.mode;
   Object.assign(region,region[state.mode]);
-  if(region.editPlanes)region.axis=region.editPlanes[state.mode].axis;
+  region.axis=region.projectionPlane?.axis??region.editPlanes?.[state.mode]?.axis??region.baseAxis;
+  // Negative selects a fixed view matrix. Zero and one retain the native planar and curved charts.
+  if(region.projectionPlane)uniforms.wrapViews.value[id].copy(region.projectionPlane.matrix);
   uniforms.wrapBounds.value[id].set(region.min.x,region.min.y,region.size.x,region.size.y);
   const finish=polished?.10:paintRoughness[state.finish]??-1;
   const wrapGlass=id===TAILGATE_REGION?!state.hideRearGlass:state.rearWindow;
-  uniforms.wrapOptions.value[id].set(Number(state.mode==='curved'),Number(wrapGlass)+2*Number(isSide(id)&&!!state.frontWindow),Number(!!state.color),finish);
+  uniforms.wrapOptions.value[id].set(region.projectionPlane?-1:Number(state.mode==='curved'),Number(wrapGlass)+2*Number(isSide(id)&&!!state.frontWindow),Number(!!state.color),finish);
   uniforms.wrapColors.value[id].set(state.color||'#ffffff');
 }
 
@@ -100,7 +106,7 @@ async function load({renderer,scene,uniforms,paintColor,onModelProgress,onShowro
   scene.add(makeContactShadow(car,wheels));
   const motion=createVehicleMotion(doorNodes,hatchNode,createDoorShadows(scene,doorNodes,hatchNode));
   const surfaces=prepareWrapSurfaces(car);
-  const matched=applyShowroom(car,showroom,paintColor,wrapMaterialPatch(uniforms));
+  const matched=applyShowroom(car,showroom,paintColor,wrapMaterialPatch(uniforms,{sl03Front:true}));
   if(!matched.painted)throw Error('未找到车漆材质');
   const materials=matched.materials;
   const details=createVehicleDetails(doorNodes,surfaces.targets);

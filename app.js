@@ -6,6 +6,23 @@ import {createCameraGuard} from './camera-guard.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 
+const template=document.body.cloneNode(true);
+template.querySelectorAll('script').forEach(script=>script.remove());
+const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+const parked=new Map();
+// Keep one warm scene, or two on larger desktops. Constrained devices reuse only the renderer.
+const memory=navigator.deviceMemory??4;
+const capacity=memory<=2?0:memory>=8&&!matchMedia('(pointer: coarse)').matches?2:1;
+let activeQuery=location.search;
+window.addEventListener('popstate',()=>{
+  if(location.search!==activeQuery)location.reload();
+});
+await openStudio();
+
+async function openStudio(){
+const lifetime=new AbortController();
+const {signal}=lifetime;
+let mounted=true;
 const $ = id => document.getElementById(id);
 const tabs = [...document.querySelectorAll('.editor-tabs [role="tab"]')];
 function selectTab(tab) {
@@ -29,7 +46,10 @@ for (const [index, tab] of tabs.entries()) {
 const modelEntry=modelFromQuery(new URL(location.href).searchParams);
 $('loading-title').textContent=`正在加载 ${modelEntry.name}`;
 const {default:model}=await modelEntry.load();
-const {regions,camera:cameraSpec,controls:modelControls}=model;
+const {camera:cameraSpec,controls:modelControls}=model;
+const isSL03=familyFor(modelEntry)==='sl03';
+const screenTools=isSL03?await import('./models/sl03/screen-projection.js'):null;
+const regions=isSL03?screenTools.screenRegions(model.regions):model.regions;
 const modelSelector=$('vehicleModel'),yearSelector=$('vehicleYear');
 for(const entry of models.filter(entry=>!entry.internal))modelSelector.add(new Option(entry.name,entry.id));
 const years=yearsFor(modelEntry);
@@ -58,7 +78,6 @@ if(model.drawings){
 }
 
 const viewer = $('viewer');
-const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -99,7 +118,9 @@ function renderView(){
   else renderer.render(scene,camera);
 }
 
-const newRegion=id=>({layers:[],active:0,bleed:0,frontWindow:false,rearWindow:false,hideRearGlass:regions[id].glass==='rear',
+const maxRearBleed=isSL03?240:modelEntry.id==='l06'?160:0;
+$('rearBleed').max=maxRearBleed;
+const newRegion=id=>({frontOverlap:0,layers:[],active:0,bleed:0,frontWindow:false,rearWindow:false,hideRearGlass:regions[id].glass==='rear',
   mode:regions[id].defaultMode,color:null,finish:'inherit'});
 const store=regions.map((_,id)=>newRegion(id));
 const textures=regions.map(()=>makeArtworkTexture(model.previewAlpha===true));
@@ -124,13 +145,16 @@ function setShowroomView() {
     .clampLength(orbit.minDistance,orbit.maxDistance).add(orbit.target);
   orbit.update();
 }
-new ResizeObserver(() => {
+function resizeView(){
+  if(!mounted)return;
   const {clientWidth:w,clientHeight:h} = viewer;
   if (!w || !h) return;
   renderer.setSize(w,h);
   camera.aspect = w/h;
   camera.updateProjectionMatrix();
-}).observe(viewer);
+}
+const observer=new ResizeObserver(resizeView);
+observer.observe(viewer);
 setShowroomView();
 
 regions.forEach(({label,hidden},id) => {
@@ -169,16 +193,17 @@ function refreshArtwork(rebuildLayers = true) {
     imageInfo = `原图 ${naturalWidth} × ${naturalHeight} px · 当前摆放约 ${sourcePpi} PPI（按模型估算） · 分区预览 ${canvas.width} × ${canvas.height} px`;
   }
   $('imageInfo').textContent = imageInfo;
-  $('bleedControls').hidden=modelEntry.id!=='l06'||active!==3;
+  $('frontControls').hidden=!isSL03||active!==2;
+  $('frontOverlap').value=state.frontOverlap;
+  $('frontValue').textContent=state.frontOverlap+' mm';
+  $('bleedControls').hidden=!maxRearBleed||active!==3;
   $('rearBleed').value=state.bleed;
   $('bleedValue').textContent=state.bleed+' mm';
   $('sideControls').hidden=glass!=='side';
   $('frontWindow').checked=state.frontWindow;
   $('rearWindow').checked=state.rearWindow;
   $('glassPreviewScope').hidden=!(glass||regions[active].key==='glass-roof');
-  $('glassPreviewScope').textContent=modelEntry.id==='l06'
-    ? '前侧窗仅网页预览。适配的 L06 App 可写入后侧窗、后挡及天幕。'
-    : '玻璃图案仅网页预览，不写入深蓝 App。';
+  $('glassPreviewScope').textContent='匹配的 App 缓存可在原玻璃上叠加图案。未覆盖处保留原玻璃。';
   $('tailgateControls').hidden=glass!=='rear';
   $('hideRearGlass').checked=state.hideRearGlass;
   $('projectionControls').hidden=!projection;
@@ -189,6 +214,7 @@ function refreshArtwork(rebuildLayers = true) {
       $('projection').replaceChildren(...Object.entries(projection.options).map(([mode,label])=>new Option(label,mode)));
     }
     $('projection').value=state.mode;
+    $('projectionHint').hidden=!projection.options.screen;
     $('mirrorCloseup').hidden=!projection.closeup;
     if(projection.closeup)$('mirrorCloseup').textContent=projection.closeup;
   }
@@ -226,13 +252,17 @@ function refreshArtwork(rebuildLayers = true) {
 function redraw(id) {
   if(!surfaces)return;
   const region=surfaces.regions[id], state=store[id];
+  if(isSL03)screenTools.prepareProjection(surfaces,id,state.mode,cameraSpec);
   model.updateRegion({region,id,state,uniforms,polished:$('polished').checked});
-  if(id===3&&modelEntry.id==='l06'){
+  if(isSL03&&id===2)uniforms.frontOverlap.value=state.frontOverlap/1000;
+  if(id===3&&maxRearBleed){
     // Keep the fixed atlas layout unchanged. Only expand the artwork canvas.
     const margin=state.bleed/1000;
-    uniforms.rearBleed.value=margin;
+    // SL03 has a narrow painted seam below the hatch. Keep the image height close to the original.
+    const down=isSL03?Math.min(margin,.012):margin;
+    uniforms.rearBleed.value.set(margin,down);
     const box=region[state.mode];
-    region.min=box.min.clone().addScalar(-margin);
+    region.min=box.min.clone().sub(uniforms.rearBleed.value);
     region.max=box.max.clone();region.max.x+=margin;
     region.size=region.max.clone().sub(region.min);
     region.center=region.min.clone().lerp(region.max,.5);
@@ -249,11 +279,11 @@ function moveLayer(step) {
   redraw(active);
   refreshArtwork();
 }
-const overlay = artworkInteractions({stage:viewer,canvas:renderer.domElement,camera,orbit,
+const overlay = artworkInteractions({signal,stage:viewer,canvas:renderer.domElement,camera,orbit,
   surfaceTools:model.surfaceTools,
   getSurfaces:()=>surfaces,getRegion:()=>active,getLayer,getState:id=>store[id],selectRegion,
   showFrame:id=>model.showFrame?.(id,motion,details)??true,
-  canEdit:()=>ready && !driving && !loadingProject,
+  canEdit:()=>mounted && ready && !driving && !loadingProject,
   onChange:id=>{redraw(id);refreshArtwork(false);}
 });
 refreshArtwork();
@@ -370,6 +400,12 @@ $('clearAll').onclick = () => {
   store.forEach((state,id) => {state.layers=[];state.active=0;redraw(id);});
   refreshArtwork();
 };
+$('frontOverlap').oninput=event=>{
+  store[2].frontOverlap=Number(event.target.value);
+  uniforms.frontOverlap.value=store[2].frontOverlap/1000;
+  $('frontValue').textContent=store[2].frontOverlap+' mm';
+  scheduleSave();
+};
 $('rearBleed').oninput=event=>{
   store[3].bleed=Number(event.target.value);
   redraw(3);refreshArtwork(false);
@@ -485,7 +521,7 @@ function serializeDesign() {
   return {format:'deepal-wrap-studio',version:1,modelId:modelEntry.id,paint:$('paint').value,finish:$('finish').value,studio:$('studio').value,
     settings:{cityTime,quality:$('quality').value,exposure:Number($('exposure').value),softLight:$('softLight').checked,polished:$('polished').checked},
     regions:Object.fromEntries(store.map(({layers,active,frontWindow,rearWindow,hideRearGlass,mode,color,finish},id)=>[
-      regions[id].key,{active,...(id===3&&modelEntry.id==='l06'?{bleed:store[id].bleed}:{}),frontWindow,rearWindow,hideRearGlass,mode,color,finish,
+      regions[id].key,{active,...(id===2&&isSL03?{frontOverlap:store[id].frontOverlap}:{}),...(id===3&&maxRearBleed?{bleed:store[id].bleed}:{}),frontWindow,rearWindow,hideRearGlass,mode,color,finish,
         layers:layers.map(({name,scale,angle,x,y,mapping,dataURL})=>({name,scale,angle,x,y,mapping,dataURL}))}
     ]))};
 }
@@ -516,6 +552,8 @@ const handoffId=modelEntry.id==='sl03-app'?mobileEditorParams.get('fromSl03'):nu
 const prepareInFrame=Boolean(handoffId&&window.parent!==window&&mobileEditorParams.get('prepareSl03')==='1');
 const replyToWrapPage=error=>window.parent.postMessage({kind:'sl03-wrap-prepared',id:handoffId,error},location.origin);
 let handoffRecord,prepareSL03;
+const customFinish=()=>$('polished').checked||$('finish').value!=='gloss'||store.some(r=>r.finish!=='inherit');
+const customPaint=()=>handoffRecord?.customPaint??($('paint').value.toLowerCase()!==model.bodyColor.toLowerCase());
 const handoffModule=()=>import('./sl03-app-handoff.js');
 
 let mobileBusy=false,mobilePreset;
@@ -525,7 +563,7 @@ if(mobileSupported){
   const deps=Promise.all([import('./mobile-local/render-atlas.js'),import('./mobile-storage.js'),
     fetch('./models/mobile-profiles.json').then(r=>{if(!r.ok)throw Error('车型配置加载失败');return r.json();})]);
   deps.catch(()=>{});
-  if(modelEntry.id==='sl03-app'&&!prepareInFrame)mobileReport.textContent='可替换已适配的 2023 款 App 模型缓存；玻璃和后视镜仅供网页预览。';
+  if(modelEntry.id==='sl03-app'&&!prepareInFrame)mobileReport.textContent='可替换已适配的 2023 款 App 模型缓存；支持玻璃图案，支持左右镜壳图案和底色。';
   const showMobileStatus=message=>{
     mobileReport.textContent=message;
     if($('tab-files').getAttribute('aria-selected')!=='true')selectTab($('tab-files'));
@@ -538,16 +576,13 @@ if(mobileSupported){
     try{
       if(handoffId&&!handoffRecord)throw Error('接力已失效，请回展厅版 SL03 重新带入。');
       const hasFilm=r=>r.layers.length||r.color;
-      const supportsGlass=modelEntry.id==='l06';
-      const preview=regions.find((region,i)=>region.previewOnly&&!(supportsGlass&&i===7)&&hasFilm(store[i]));
-      if(modelEntry.id==='sl03-app'&&[8,9].some(i=>hasFilm(store[i])))
-        throw Error('SL03 镜壳暂只支持预览，真机校验版仅替换车身漆面。请先清空镜壳图层和底色。');
-      if(preview)throw Error(`「${preview.label}」仅供工作室预览。请清空该区图层和底色后再替换手机车衣。`);
-      const windows=regions.some(({glass},i)=>(glass==='side'&&store[i].rearWindow)||(glass==='rear'&&!store[i].hideRearGlass));
-      const glassFilm=supportsGlass&&(windows||!!hasFilm(store[7])||!!hasFilm(store[5]));
-      if(!supportsGlass&&windows)
-        throw Error('手机替换暂只支持车漆区域，请关闭玻璃贴图。');
-      if(!store.some(hasFilm))throw Error('请先在车漆区域添加图案。仅恢复原版可使用下方链接。');
+      const glassFilm=regions.some(({glass,key},i)=>hasFilm(store[i])&&(
+        key==='glass-roof'||key==='roof'||glass==='rear-only'||
+        (glass==='side'&&(store[i].frontWindow||store[i].rearWindow))||
+        (glass==='rear'&&!store[i].hideRearGlass)));
+      const finishes=modelEntry.id==='sl03-app'&&customFinish()?store.map(r=>
+        $('polished').checked?'polished':r.finish==='inherit'?$('finish').value:r.finish):null;
+      if(!store.some(hasFilm)&&!customPaint()&&!finishes)throw Error('请先添加图案或分区底色。仅恢复原版可使用下方链接。');
       showMobileStatus('正在处理当前设计，请保持网页打开。');
       await new Promise(resolve=>setTimeout(resolve,0));
       const [{renderMobileAtlas},{saveMobile},profiles]=await deps;
@@ -555,7 +590,7 @@ if(mobileSupported){
       if(!profile?.localLayout)throw Error('此车型没有手机替换适配。');
       const {atlas,coverage,fallback,layout,projection}=renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},
         {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm});
-      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,atlas,coverage,fallback,layout,projection,glassFilm});
+      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishes,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm});
       if(prepareInFrame){replyToWrapPage();return;}
       const query=new URLSearchParams({model:id,offline:id});
       if(Number.isInteger(mobilePreset?.brightness)){
@@ -584,11 +619,11 @@ if(mobileSupported){
     mobileBusy=true;
     try{
       const [{createAppDesign,HANDOFF_KEY},{saveMobile}]=await Promise.all([handoffModule(),import('./mobile-storage.js')]);
-      const {design,notes}=createAppDesign(serializeDesign());
+      const {design,notes}=createAppDesign(serializeDesign(),customPaint()||customFinish());
       if(notes.length&&!window.confirm(`替换 App 车衣时不会带入：${notes.join('、')}。原设计不变，继续？`))return;
       if(!await saveToDevice())throw Error('未能保存展厅版设计，请先导出设计文件。');
       const id=crypto.randomUUID();
-      await saveMobile(HANDOFF_KEY,{id,createdAt:Date.now(),design});
+      await saveMobile(HANDOFF_KEY,{id,createdAt:Date.now(),design,customPaint:customPaint()});
       const params=new URLSearchParams({model:'sl03-app',fromSl03:id});
       location.href='./mobile-usb.html?'+params;
     }catch(error){
@@ -632,13 +667,13 @@ async function restoreDesign(data) {
       if(!Array.isArray(section?.layers))throw Error('图层格式不正确');
       const layers=await Promise.all(section.layers.map(readArtwork));
       const mode=projection&&Object.hasOwn(projection.options,section.mode)?section.mode:defaultMode;
-      return {...newRegion(id),layers,mode,bleed:limit(section.bleed,0,160,0),frontWindow:!!section.frontWindow,rearWindow:!!section.rearWindow,color:/^#[0-9a-f]{6}$/i.test(section.color)?section.color:null,
+      return {...newRegion(id),layers,mode,frontOverlap:limit(section.frontOverlap,-200,200,0),bleed:limit(section.bleed,0,maxRearBleed,0),frontWindow:!!section.frontWindow,rearWindow:!!section.rearWindow,color:/^#[0-9a-f]{6}$/i.test(section.color)?section.color:null,
         hideRearGlass:glass==='rear'&&section.hideRearGlass!==false,
         finish:model.finishes.includes(section.finish)?section.finish:'inherit',
         active:Math.trunc(limit(section.active,0,Math.max(0,layers.length-1),0))};
     }));
     if (generation !== editGeneration) return;
-    store.forEach((_,id)=>{store[id]=restored[id]||newRegion(id);redraw(id);});
+    store.forEach((_,id)=>{store[id]=restored[id]||newRegion(id);});
     if (/^#[0-9a-f]{6}$/i.test(data.paint)) $('paint').value=data.paint;
     if (model.finishes.includes(data.finish)) $('finish').value=data.finish;
     cityTime=cityTimes.includes(data.settings?.cityTime)?data.settings.cityTime:'day';
@@ -648,8 +683,9 @@ async function restoreDesign(data) {
       $('exposure').value=limit(data.settings.exposure,.6,1.5,1.04);
       $('softLight').checked=!!data.settings.softLight;
       $('polished').checked=!!data.settings.polished;
-      store.forEach((_,id)=>redraw(id));
     }
+    store.forEach((_,id)=>redraw(id));
+    artworkReady=true;
     applyPaint();
     $('studio').onchange();
     refreshArtwork();
@@ -691,9 +727,67 @@ function saveToDevice(){
   });
   return saveQueue;
 }
+function disposeStudio(){
+  lifetime.abort();
+  orbit.dispose();
+  city?.environment?.dispose();
+  city?.pavement.dispose();
+  city?.render.dispose();
+  const resources=new Set();
+  for(const {texture,previewTexture} of textures){
+    resources.add(texture);
+    resources.add(previewTexture);
+  }
+  for(const root of [scene,city?.root])root?.traverse(node=>{
+    resources.add(node.geometry);
+    resources.add(node.shadow);
+    if(node.isInstancedMesh)resources.add(node);
+    for(const material of [node.material].flat()){
+      if(!material||resources.has(material))continue;
+      resources.add(material);
+      for(const value of Object.values(material)){
+        if(value?.isTexture&&!value.userData.sharedShowroom)resources.add(value);
+      }
+    }
+  });
+  for(const resource of resources)resource?.dispose?.();
+}
+
+function parkStudio(){
+  mounted=false;
+  renderer.setAnimationLoop(null);
+  observer.disconnect();
+  orbit.enabled=false;
+  const street=city?.active;
+  if(street)city.deactivate();
+  const nodes=[...document.body.children].filter(node=>node.tagName!=='SCRIPT');
+  renderer.domElement.remove();
+  document.body.replaceChildren();
+  return {
+    dispose:disposeStudio,
+    resume(){
+      document.body.replaceChildren(...nodes);
+      viewer.prepend(renderer.domElement);
+      mounted=true;
+      orbit.enabled=true;
+      resetModelSelectors();
+      $('modelStatus').textContent='';
+      if(street)city.activate(cityTime,$('softLight').checked);
+      applyStudioSettings();
+      resizeView();
+      observer.observe(viewer);
+      clock.start();
+      drawFrame();
+      renderer.setAnimationLoop(drawFrame);
+      document.querySelector('main').inert=false;
+      document.querySelector('header').inert=false;
+    }
+  };
+}
+
 async function selectModel(requested){
   if(!requested||requested.id===modelEntry.id)return;
-  if(!ready||loadingProject||pendingArtwork){
+  if(!ready||loadingProject||pendingArtwork||mobileBusy){
     resetModelSelectors();
     $('modelStatus').textContent='请等当前文件处理完成后再切换车型或年款。';
     return;
@@ -702,6 +796,15 @@ async function selectModel(requested){
   $('modelStatus').textContent='正在保存当前车型的设计…';
   main.inert=true;
   document.querySelector('header').inert=true;
+  if(!handoffId&&!parked.has(requested.id)){
+    // Start the selected GLB and its module graph while IndexedDB commits the design.
+    requested.load().catch(()=>{});
+    const preload=document.createElement('link');
+    Object.assign(preload,{rel:'preload',as:'fetch',crossOrigin:'anonymous',
+      href:new URL(`./assets/${requested.id}.glb`,import.meta.url).href});
+    preload.onload=preload.onerror=()=>preload.remove();
+    document.head.append(preload);
+  }
   if(await saveToDevice()){
     const url=new URL(location.href);
     setModelQuery(url.searchParams,requested);
@@ -710,7 +813,27 @@ async function selectModel(requested){
       if(city?.active)url.searchParams.set('time',cityTime);
       else for(const key of ['scene','time','view'])url.searchParams.delete(key);
     }
-    location.assign(url);
+    if(handoffId){location.assign(url);return;}
+    const cached=parked.get(requested.id);
+    parked.delete(requested.id);
+    parked.set(modelEntry.id,parkStudio());
+    while(parked.size>capacity){
+      const oldest=parked.keys().next().value;
+      parked.get(oldest).dispose();
+      parked.delete(oldest);
+    }
+    history.pushState(null,'',url);
+    activeQuery=location.search;
+    try{
+      if(cached)cached.resume();
+      else{
+        document.body.replaceChildren(...template.cloneNode(true).children);
+        await openStudio();
+      }
+    }catch(error){
+      console.error(error);
+      location.reload();
+    }
   }else{
     resetModelSelectors();
     $('modelStatus').textContent='当前设计未能保存，请导出设计文件后再切换。';
@@ -721,12 +844,12 @@ async function selectModel(requested){
 modelSelector.onchange=e=>selectModel(modelFor(e.target.value));
 yearSelector.onchange=e=>selectModel(years.find(entry=>String(entry.year)===e.target.value));
 window.addEventListener('pageshow',event=>{
-  if(!event.persisted||!ready)return;
+  if(!mounted||!event.persisted||!ready)return;
   resetModelSelectors();
   $('modelStatus').textContent='';
   document.querySelector('main').inert=false;
   document.querySelector('header').inert=false;
-});
+},{signal});
 $('saveLocal').onclick=saveToDevice;
 $('resetPositions').onclick=()=>{
   for(const [id,state] of store.entries()){
@@ -834,7 +957,7 @@ syncVehicleUI();
 
 const loading = $('loading');
 const downloadProgress = {model:0,showroom:0,modelBytes:0,modelReceived:false};
-const nextPaint = () => new Promise(resolve=>prepareInFrame?setTimeout(resolve,0):requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+let artworkReady=false;
 function updateLoadProgress(value, message) {
   const progress = $('loading-progress');
   progress.value = Math.max(progress.value,Math.floor(value));
@@ -868,9 +991,9 @@ model.load({
     downloadProgress.showroom=loaded/total;
     updateDownloads();
   },
-  async onAssemble(){
+  onAssemble(){
     updateLoadProgress(89,'正在组装车辆与车衣表面…');
-    await nextPaint();
+
   }
 }).then(async result=>{
   vehicle=result;
@@ -879,10 +1002,8 @@ model.load({
   applyPaint();
   applyStudioSettings();
   updateLights();
-  store.forEach((_,id)=>redraw(id));
   setShowroomView();
   updateLoadProgress(95,'正在恢复设计并绘制首帧…');
-  await nextPaint();
   try{
     if(handoffId){
       const [{HANDOFF_KEY,validHandoff},{readMobile}]=await Promise.all([handoffModule(),import('./mobile-storage.js')]);
@@ -920,6 +1041,7 @@ model.load({
     $('cacheStatus').textContent=handoffId?'未能带入副本，请回展厅版重新带入。':'未能读取本机设计。';
     if(handoffId)$('modelStatus').textContent='展厅设计接力已失效，请返回展厅版重新带入。';
   }
+  if(!artworkReady)store.forEach((_,id)=>redraw(id));
   if(mobileEditorParams.get('scene')==='city'){
     $('studio').value='city';
     const time=mobileEditorParams.get('time');
@@ -935,9 +1057,7 @@ model.load({
   syncVehicleUI();
   renderer.setAnimationLoop(drawFrame);
   updateLoadProgress(100,'车辆已就绪');
-  await nextPaint();
-  loading.classList.add('load-complete');
-  await Promise.allSettled(loading.getAnimations().map(animation=>animation.finished));
+
   loading.remove();
   document.querySelector('header').inert=false;
   const main=document.querySelector('main');
@@ -963,4 +1083,5 @@ function drawFrame() {
   orbit.update();
   renderView();
   overlay.update();
+}
 }

@@ -17,10 +17,17 @@
     <p id="compatibility" class="hint"></p>
   </div>
   <label>车型 <select id="model" disabled></select></label>
+  <label id="sl03-power-row" hidden>SL03 动力版本
+    <select id="sl03-power">
+      <option value="">自动识别</option>
+      <option value="sl03">增程版</option>
+      <option value="sl03_2025">纯电版</option>
+    </select>
+  </label>
   <div class="buttons"><button id="connect" type="button" disabled>连接安卓手机</button><button id="disconnect" type="button" disabled>断开连接</button></div>
   <div id="offline-build-area" class="flow" hidden>
     <h2>2. 备份并替换</h2>
-    <p class="hint" id="design-scope">已带入工作室当前设计。只替换支持版本的车漆区域。设计、缓存和备份均不上传。</p>
+    <p class="hint" id="design-scope">已带入工作室当前设计。当前设计仅替换车漆。设计、缓存和备份均不上传。</p>
     <p class="hint" id="device-note" hidden>本车型已完成模拟 USB 验证，实际手机替换仍待验证。</p>
     <p id="structure-hint" class="hint"></p>
     <label><input type="checkbox" id="keep-paint" checked> 保留未贴图区域的原厂车漆</label>

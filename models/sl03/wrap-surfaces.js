@@ -110,7 +110,7 @@ function depthAtlas(parts, u, v, axis, xmin, xmax, ymin, ymax, measurePaint = fa
 
 // The beltline gives the graphics one lengthwise reference from the front wing to the rear shoulder.
 // Project the actual surface into that reference so glass, door skins and the roof rail share a chart.
-function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, sideToHatch = false, s05RearTurn = false) {
+function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, sideToHatch = false, s05RearTurn = false, sl03Rear = false) {
   const {lerp,clamp,smoothstep} = THREE.MathUtils;
   const x0=-2.44, step=.04, columns=123;
   const samples=Array.from({length:columns},(_,i)=>{
@@ -143,7 +143,9 @@ function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, si
   }
   const join=FRONT_BLEND_START*sign;
   const origin=along(join)[0]-join;
-  function map(x,y,z){
+  const rearStart=1.76;
+  const rearOrigin=along(sign*rearStart)[0]-origin;
+  function map(x,y,z,stock=false){
     const [alongSide,belt]=along(x);
     const forward=FRONT_BLEND_START-x*sign;
     const bend=smoothstep(forward,0,.69);
@@ -156,6 +158,19 @@ function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, si
     // Measuring from the beltline avoids importing wheel arch / panel gap offsets into the doors.
     const tilt=.68*smoothstep(y,beltline-.04,beltline+.31)-.34*(1-smoothstep(y,.32,.66));
     let roll=Math.max(-.30,belt-z);
+    // The C-pillar and lamp shoulder face upward. Fade out the bumper
+    // projection on both axes so vertical strokes do not turn with the bumper.
+    const shoulder=sl03Rear&&!stock?smoothstep(x*sign,.75,1.48)*smoothstep(y,.72,.94):0;
+    if(sl03Rear&&!stock&&x*sign>rearStart){
+      // Rotate toward the rear across 40 cm. Reduce axial scale gradually
+      // to .48 while adding lateral travel and levelling the vertical axis.
+      const run=x*sign-rearStart;
+      const turn=smoothstep(run,0,.40);
+      const inward=clamp(.89-(z-frontCenter*sign),0,.89);
+      const distance=run-.52*(run<.40?run*run/.80:run-.20);
+      u=rearOrigin+sign*(distance+.86*turn*inward);
+      roll*=1-turn;
+    }
     if(s05RearTurn&&z>0){
       const [delta,weight]=rearTurn(x*sign,z);
       // The side chart's axial component collapses on the back-facing skin.
@@ -165,15 +180,32 @@ function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, si
       u+=sign*delta;
       roll=lerp(roll,clamp(roll,-.30,.14),weight);
     }
-    return new THREE.Vector2(u,y+tilt*(1-bend)*roll);
+    const rise=tilt*(1-bend)*roll;
+    if(!shoulder)return new THREE.Vector2(u,y+rise);
+    // Both rear quarters are centred on Z=0. The 2022 nose offset does not
+    // apply here. Project from slightly above and behind the side view.
+    const inset=.89-z;
+    const upperU=rearOrigin+sign*(.97*(x*sign-rearStart)+.245*inset);
+    const upperV=.92*(y-.90)+.90+.39*inset;
+    return new THREE.Vector2(lerp(u,upperU,shoulder),lerp(y+rise,upperV,shoulder));
   }
   function inverse(u,v,z){
-    let lo=x0-10,hi=x0+step*(columns-1)+10;
-    for(let i=0;i<24;i++){const x=(lo+hi)/2;if(map(x,0,z).x<u)lo=x;else hi=x;}
-    const x=(lo+hi)/2;
-    lo=v-2;hi=v+2;
-    for(let i=0;i<24;i++){const y=(lo+hi)/2;if(map(x,y,z).y<v)lo=y;else hi=y;}
-    return new THREE.Vector2(x,(lo+hi)/2);
+    function solveX(y){
+      let lo=x0-10,hi=x0+step*(columns-1)+10;
+      for(let i=0;i<24;i++){const x=(lo+hi)/2;if(map(x,y,z).x<u)lo=x;else hi=x;}
+      return (lo+hi)/2;
+    }
+    // In the shoulder transition horizontal placement also depends on height.
+    const base=solveX(0);
+    const upper=sl03Rear&&base*sign>.75?solveX(.94):base;
+    const atHeight=y=>upper===base||y<=.72?base:y>=.94?upper:solveX(y);
+    let lo=v-2,hi=v+2;
+    for(let i=0;i<24;i++){
+      const y=(lo+hi)/2;
+      if(map(atHeight(y),y,z).y<v)lo=y;else hi=y;
+    }
+    const y=(lo+hi)/2;
+    return new THREE.Vector2(atHeight(y),y);
   }
   return {map,inverse};
 }
@@ -353,9 +385,11 @@ export function prepareWrapSurfaces(car, layout) {
     top:depthAtlas(all,X,Z,Y,-2.5,2.5,-1.2,1.2)
   };
   if(layout)atlases.front=depthAtlas(all,Z,Y,neg(X),-1.1,1.1,.12,maxHeight);
-  regions[0].chart=sideChart(atlases.side[0],1,frontCenter,layout?.beltline,layout?.sideToHatch,layout?.s05RearTurn);
-  regions[1].chart=sideChart(atlases.side[1],-1,frontCenter,layout?.beltline,layout?.sideToHatch,layout?.s05RearTurn);
+  regions[0].chart=sideChart(atlases.side[0],1,frontCenter,layout?.beltline,layout?.sideToHatch,layout?.s05RearTurn,!layout||layout.sl03Rear);
+  regions[1].chart=sideChart(atlases.side[1],-1,frontCenter,layout?.beltline,layout?.sideToHatch,layout?.s05RearTurn,!layout||layout.sl03Rear);
   regions[FRONT_BUMPER].chart=frontChart(frontCenter);
+  // Keep verified App atlas coordinates independent of the artwork projection.
+  if(layout?.sl03Rear)for(const side of [0,1])regions[side].curved.atlasBounds=freshBounds();
   const pickables=[];
   const p=new THREE.Vector3(), n=new THREE.Vector3(),tmp=new THREE.Vector3();
   all.forEach(part=>{
@@ -365,6 +399,7 @@ export function prepareWrapSurfaces(car, layout) {
     const mirrorCoordinates=layout&&mesh.userData.wrapRole==='mirror'?mirrorChart(mesh,regions[mirrorSide===1?8:9],mirrorSide):mesh.name==='mesh_3'?prepareMirrorChart(part,regions):null;
     const geometry=mesh.geometry.toNonIndexed();
     const rest=new Float32Array(indices.length*3);
+    let stockSideUV;
     const coordinates=new Float32Array(indices.length*4);
     const frontSides=new Float32Array(indices.length*4);
     const marks=new Float32Array(indices.length*2);
@@ -395,6 +430,12 @@ export function prepareWrapSurfaces(car, layout) {
           planar=localRegion(regions,id,tmp,false);
           curved=localRegion(regions,id,tmp,true);
         }
+        if(layout?.sl03Rear&&isSide(id)){
+          const stock=region.chart.map(planar.x,planar.y,tmp.dot(region.axis),true);
+          stockSideUV??=new Float32Array(indices.length*2);
+          stock.toArray(stockSideUV,i*2);
+          if(glass!==FRONT_SIDE_GLASS)includes(region.curved.atlasBounds,stock);
+        }
         coordinates.set([planar.x,planar.y,curved.x,curved.y],i*4);
         // Both rear windows share the side coordinates and are included in its coverage bounds.
         if(glass!==FRONT_SIDE_GLASS && !(glass===3 && tmp.x<(layout?.roofGlassStart??ROOF_GLASS_START))){
@@ -413,11 +454,14 @@ export function prepareWrapSurfaces(car, layout) {
           if(id!==SPOILER_REGION||Math.abs(tmp.z)>=spoilerHalfWidth(tmp.x)){
             const receiver=regions[side];
             includes(receiver.planar,localRegion(regions,side,tmp,false));
-            includes(receiver.curved,side===0?left:right);
+            const uv=side===0?left:right;
+            includes(receiver.curved,uv);
+            if(layout?.sl03Rear)includes(receiver.curved.atlasBounds,uv); // front bumper
           }
         }
       }
     }
+    if(stockSideUV)geometry.userData.stockSideUV=stockSideUV;
     geometry.setAttribute('wrapRest',new THREE.BufferAttribute(rest,3));
     geometry.setAttribute('wrapCoords',new THREE.BufferAttribute(coordinates,4));
     geometry.setAttribute('wrapFrontSides',new THREE.BufferAttribute(frontSides,4));
@@ -441,6 +485,7 @@ export function prepareWrapSurfaces(car, layout) {
   }
   for(const region of regions)for(const profile of [region.planar,region.curved]){
     if(!Number.isFinite(profile.min.x) || profile.max.x<=profile.min.x)throw Error(`未找到${region.label}的车衣表面`);
+    if(profile.atlasBounds?.max)profile.atlasBounds.size=profile.atlasBounds.max.clone().sub(profile.atlasBounds.min);
     profile.size=profile.max.clone().sub(profile.min);
     profile.center=profile.min.clone().lerp(profile.max,.5);
   }
@@ -448,6 +493,10 @@ export function prepareWrapSurfaces(car, layout) {
 }
 
 export function projectPoint(region, point) {
+  if(region.projectionPlane){
+    const p=point.clone().applyMatrix4(region.projectionPlane.matrix);
+    return new THREE.Vector2(p.x,p.y);
+  }
   if(region.editPlanes){
     const position=point.clone().applyMatrix4(region.editPlanes[region.mode].toChart);
     return new THREE.Vector2(position.x,position.y).multiplyScalar(region.mode==='planar'?mirrorPerspective(position.z):1);
@@ -457,6 +506,10 @@ export function projectPoint(region, point) {
 }
 
 export function regionPoint(region, uv, depth=region.depth) {
+  if(region.projectionPlane){
+    const {origin,u,v}=region.projectionPlane;
+    return origin.clone().addScaledVector(u,uv.x).addScaledVector(v,uv.y);
+  }
   if(region.editPlanes)return new THREE.Vector3(uv.x,uv.y,0).applyMatrix4(region.editPlanes[region.mode].toWorld);
   const local=region.mode==='curved'&&region.chart?region.chart.inverse(uv.x,uv.y,depth):uv;
   return region.u.clone().multiplyScalar(local.x).addScaledVector(region.v,local.y).addScaledVector(region.axis,depth);
@@ -504,12 +557,12 @@ export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTE
   return {id,rest,world:hit.point,glass,uv};
 }
 
-export function wrapMaterialPatch(uniforms, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,displayPlate=true,regionCount=definitions.length,s05RearTurn=false,premultipliedArtwork=false}={}) {
+export function wrapMaterialPatch(uniforms, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,displayPlate=true,sl03Front=false,regionCount=definitions.length,s05RearTurn=false,premultipliedArtwork=false}={}) {
   const ids=Array.from({length:regionCount},(_,i)=>i);
   const samplers=ids.map(i=>`uniform sampler2D wrap${i};`).join('\n');
   const sample=ids.map(i=>`if (id == ${i}) return straightArtwork(texture2D(wrap${i},uv));`).join('\n');
   return material=>{
-    material.customProgramCacheKey=()=>`wrap-${frontCenter}-${roofGlassStart}-${displayPlate}-${regionCount}-${s05RearTurn}-${premultipliedArtwork}`;
+    material.customProgramCacheKey=()=>`wrap-${sl03Front}-${frontCenter}-${roofGlassStart}-${displayPlate}-${regionCount}-${s05RearTurn}-${premultipliedArtwork}`;
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms);
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -530,7 +583,13 @@ varying vec3 vWrapRest;
 varying vec4 vWrapCoords;
 varying vec4 vWrapFrontSides;
 flat varying vec2 vWrapMark;
-uniform float rearBleed;
+uniform mat4 wrapViews[${regionCount}];
+vec2 screenPoint(int id,vec3 p) {
+ vec4 q=wrapViews[id]*vec4(p,1.);
+ return q.xy/q.w;
+}
+uniform vec2 rearBleed;
+uniform float frontOverlap;
 uniform vec4 wrapBounds[${regionCount}];
 uniform vec4 wrapOptions[${regionCount}];
 uniform vec3 wrapColors[${regionCount}];
@@ -542,7 +601,7 @@ vec4 straightArtwork(vec4 color) {
 }
 vec4 readArtwork(int id, vec2 point) {
  vec4 box=wrapBounds[id];
- if(id==3)box+=rearBleed*vec4(-1.,-1.,2.,1.);
+ if(id==3)box+=vec4(-rearBleed,2.*rearBleed.x,rearBleed.y);
  vec2 uv=(point-box.xy)/box.zw;
  if (any(lessThan(uv,vec2(0.0))) || any(greaterThan(uv,vec2(1.0)))) return vec4(0.0);
  ${sample}
@@ -571,6 +630,8 @@ if (${s05RearTurn?'true':'false'} && rearCorner) {
  if(wrapOptions[0].x<.5)leftPoint.x+=shift;
  if(wrapOptions[1].x<.5)rightPoint.x-=shift;
 }
+if(wrapOptions[0].x<-.5)leftPoint=screenPoint(0,vWrapRest);
+if(wrapOptions[1].x<-.5)rightPoint=screenPoint(1,vWrapRest);
 vec2 leftUV = (leftPoint-wrapBounds[0].xy)/wrapBounds[0].zw;
 vec2 rightUV = (rightPoint-wrapBounds[1].xy)/wrapBounds[1].zw;
 vec2 leftDx = dFdx(leftUV), leftDy = dFdy(leftUV);
@@ -582,15 +643,23 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
  bool allowed = (!optionalGlass || mod(options.y,2.0) > 0.5) && (!frontSide || options.y >= 2.0) && (surfaceKind != 3 || vWrapRest.x >= ${roofGlassStart.toFixed(4)});
  if (allowed) {
   vec2 place = options.x > 0.5 ? vWrapCoords.zw : vWrapCoords.xy;
-  bool mirrorProjection = (region == ${LEFT_MIRROR} || region == ${LEFT_MIRROR+1}) && options.x < 0.5;
+  if(options.x<-.5)place=screenPoint(region,vWrapRest);
+  bool mirrorProjection = (region == ${LEFT_MIRROR} || region == ${LEFT_MIRROR+1}) && abs(options.x) < 0.5;
   if (mirrorProjection) {
    float viewDistance = ${MIRROR_VIEW_DISTANCE.toFixed(2)};
    place *= viewDistance / (viewDistance - vWrapFrontSides.x);
   }
+  vec4 frontReturn = vec4(0.0);
+  float sideFinish = -1.0;
   if (region == ${FRONT_BUMPER} || rearCorner) {
    int side = vWrapRest.z >= ${frontCenter.toFixed(4)} ? 0 : 1;
    vec4 sideArtwork = side == 0 ? readSideArtwork(wrap0,leftUV,leftDx,leftDy) : readSideArtwork(wrap1,rightUV,rightDx,rightDy);
    if (rearCorner && wrapOptions[side].z > 0.5) sideArtwork = vec4(mix(wrapColors[side],sideArtwork.rgb,sideArtwork.a),1.0);
+   if (${sl03Front?'true':'false'} && region == ${FRONT_BUMPER}) {
+    float lateral = abs(vWrapRest.z - (${frontCenter.toFixed(4)}));
+    frontReturn = vec4(sideArtwork.rgb,sideArtwork.a*smoothstep(0.735,0.855,lateral-frontOverlap));
+    sideFinish = wrapOptions[side].w;
+   }
    // The outer return takes the side art. Hand the inboard area to the
    // independent rear design without dragging a sliver of its source edge
    // across the whole rear or creating another hard seam.
@@ -614,10 +683,13 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
   if(spoiler)place.x=clamp(place.x,wrapBounds[region].x+.0001,wrapBounds[region].x+wrapBounds[region].z-.0001);
   vec4 artwork = readArtwork(region,place);
   if (mirrorProjection) artwork.a *= smoothstep(0.0,0.16,vWrapFrontSides.y);
-  if (options.z > 0.5 && surfaceKind != ${SIDE_GLASS} && !frontSide) {diffuseColor.rgb=wrapColors[region];filmAlpha=1.0;}
+  // Reverse the overlap order without adding the side film's alpha twice.
+  artwork.rgb = mix(artwork.rgb,frontReturn.rgb,frontReturn.a);
+  if (options.z > 0.5 && surfaceKind != ${SIDE_GLASS} && !frontSide) {diffuseColor.rgb=mix(wrapColors[region],frontReturn.rgb,frontReturn.a);filmAlpha=1.0;}
   diffuseColor.rgb = mix(diffuseColor.rgb,artwork.rgb,artwork.a);
   filmAlpha = 1.0-(1.0-filmAlpha)*(1.0-artwork.a);
   if (options.w >= 0.0) filmRoughness = options.w;
+  if (frontReturn.a > 0.5) filmRoughness = sideFinish;
   if(spoiler){
     int side = vWrapRest.z >= 0.0 ? 0 : 1;
     vec4 cap = side == 0 ? readSideArtwork(wrap0,leftUV,leftDx,leftDy) : readSideArtwork(wrap1,rightUV,rightDx,rightDy);
@@ -632,9 +704,15 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
     filmAlpha=mix(filmAlpha,cap.a,endMix);
     if(endMix>.5)filmRoughness=wrapOptions[side].w;
   }
-  // Only L06 enables bleed onto the fixed quarters and lower strip.
-  if (rearBleed>0.0 && region<2 && !glass && vWrapRest.x>2.09 && vWrapRest.y<0.97) {
-   vec4 spill=readArtwork(3,vec2(-vWrapRest.z,vWrapRest.y));
+  // The rear film crosses the hatch seam without changing the side atlas.
+  if (rearBleed.x>0.0 && region<2 && surfaceKind==0 && vWrapRest.x>2.09) {
+   vec2 rearPoint=wrapOptions[3].x<-.5?screenPoint(3,vWrapRest):vec2(-vWrapRest.z,vWrapRest.y);
+   vec4 spill=readArtwork(3,rearPoint);
+   if (${sl03Front?'true':'false'}) {
+    vec4 rearBox=wrapBounds[3];
+    float inset=rearBox.z*.5+rearBleed.x-abs(rearPoint.x-rearBox.x-rearBox.z*.5);
+    spill.a*=smoothstep(0.,min(.025,rearBleed.x),inset);
+   }
    diffuseColor.rgb=mix(diffuseColor.rgb,spill.rgb,spill.a);
    filmAlpha=1.0-(1.0-filmAlpha)*(1.0-spill.a);
    if(spill.a>0.0 && wrapOptions[3].w>=0.0)filmRoughness=wrapOptions[3].w;

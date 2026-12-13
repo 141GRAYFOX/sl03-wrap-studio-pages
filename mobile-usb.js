@@ -55,11 +55,16 @@ const draft=bridgeId
 if(bridgeId&&!draft&&!bridgeError)bridgeError='未能准备车衣。请返回工作室重试。';
 const activeDraft=draft?.modelId===model&&draft.layout?.startsWith(profile.localLayout+':')
   &&draft.projection instanceof Float32Array?draft:null;
+if(activeDraft?.customPaint||activeDraft?.finishes)e('keep-paint').checked=false;
 let structure,overlayStructure,session,workflow,adapterModule,busy=false,worker,ready=false,delivery;
 const revisions=profile?[profile,...(profile.variants??[]).map(v=>({...profile,...v}))]:[];
 async function loadStructure(profile,overlay=false){
-  const sha=overlay?profile.factoryOverlayStructureSha256:activeDraft.glassFilm?profile.glassStructureSha256:profile.structureSha256;
-  if(!/^[a-f0-9]{64}$/.test(sha))throw Error('该车型暂不支持自动适配。');
+  const layouts=activeDraft.finishes?profile.finishLayouts:profile;
+  if(!layouts)return null;
+  const sha=overlay
+    ?(activeDraft.glassFilm?layouts.factoryGlassOverlayStructureSha256:layouts.factoryOverlayStructureSha256)
+    :(activeDraft.glassFilm?layouts.glassStructureSha256:layouts.structureSha256);
+  if(!/^[a-f0-9]{64}$/.test(sha))return null;
   const response=await fetch('./mobile-local/structures/'+model+'-'+sha.slice(0,12)+'.bin');
   if(!response.ok)throw Error('无法加载车型结构规则。');
   const bytes=await response.blob();
@@ -73,22 +78,26 @@ async function loadStructure(profile,overlay=false){
 }
 e('compatibility').textContent=enabled?'USB 调试授权只在手机上确认。':'请在电脑 Chrome 或 Edge 的 HTTPS 页面中打开此工具。';
 e('offline-build-area').hidden=!activeDraft;
-if(activeDraft?.glassFilm)e('design-scope').textContent='L06 将保留原玻璃，在后侧窗、后挡和天幕上叠加所选图案。设计与备份只保存在本机。';
+if(activeDraft?.glassFilm)e('design-scope').textContent='保留原玻璃，在选中的侧窗、后挡或天幕上叠加图案。设计与备份只保存在本机。';
 e('paint-row').hidden=model!=='s7';
 if(profile?.keepMaterialSlots){
   e('keep-paint').checked=false;
-  e('keep-paint').closest('label').hidden=!profile.factoryOverlayStructureSha256;
   e('device-note').textContent='SL03 普通模式未贴图处使用工作室底色。保留原厂车漆与贴图分区已通过真机测试。仅适配支持的模型版本。';
-  e('keep-paint-note').textContent='保留原厂车漆：原厂材质不变，只有有图案的地方叠加透明贴膜。';
+  e('keep-paint-note').textContent='勾选后保留原厂车漆，图案和分区底色作为独立贴膜叠加。';
 }
 e('device-note').hidden=!activeDraft||model==='s7';
-if(model==='l06')e('device-note').textContent='L06 已在小米 15 验证玻璃贴图。仅适配支持的模型版本。';
+if(activeDraft?.glassFilm){
+  e('device-note').hidden=false;
+  e('device-note').textContent=model==='sl03-app'?'玻璃图案与车身图案可同时替换。取消保留原厂车漆时，未贴图的车身会使用工作室底色。':'玻璃贴膜仅适配已匹配的缓存版本，请在替换后检查 App 显示效果。';
+  if(model==='s7')e('device-note').textContent='S7 玻璃贴膜支持新版分体车身缓存。旧版仅支持车漆，检测到不匹配时会停止写入。';
+}
 e('recovery').open=!activeDraft;
 if(bridgeError)status(bridgeError);
 else if(!activeDraft&&Object.keys(profiles).length)status('这里只提供原版恢复和备份。要替换车衣，请回工作室打开设计，再点「替换 App 车衣」。');
 if(activeDraft){
   e('structure-hint').textContent='正在准备车型结构规则。';
-  Promise.all(revisions.map(p=>loadStructure(p))).then(plan=>{
+  Promise.all(revisions.map(p=>loadStructure(p).catch(()=>null))).then(plan=>{
+    if(!plan.some(Boolean))throw Error("车型结构方案未通过校验。");
     structure=plan;
     e('structure-hint').textContent='已准备自动适配，无需选择或上传文件。';
     refresh();
@@ -97,7 +106,8 @@ if(activeDraft){
     refresh();
   });
   if(profile?.factoryOverlayStructureSha256){
-    Promise.all(revisions.map(p=>loadStructure(p,true))).then(plans=>{
+    Promise.all(revisions.map(p=>loadStructure(p,true).catch(()=>null))).then(plans=>{
+      if(!plans.some(Boolean))throw Error("保留原漆方案未通过校验。");
       overlayStructure=plans;refresh();
     }).catch(()=>{
       e('keep-paint-note').textContent='未能加载保留原漆的适配规则，普通替换仍可使用。';
@@ -121,6 +131,8 @@ if(activeDraft){
 }
 
 function refresh(){
+  e('sl03-power-row').hidden=e('model').value!=='sl03-app';
+  e('sl03-power').disabled=busy;
   const selected=e('model').value;
   e('back').href=selected==='sl03-app'?(bridgeId?'./?model=sl03&year=2022':'./?model=sl03&year=2023'):selected?'./?model='+encodeURIComponent(selected):'./';
   e('model').disabled=busy||Boolean(session)||Boolean(activeDraft)||!selected;
@@ -135,6 +147,7 @@ function refresh(){
     Boolean(profile?.factoryOverlayStructureSha256&&e('keep-paint').checked&&!overlayStructure);
 }
 e('model').onchange=refresh;
+e('sl03-power').onchange=()=>{if(workflow)run(inspectCache);};
 e('keep-paint').onchange=refresh;
 
 let db;
@@ -170,30 +183,34 @@ if(enabled){
   catch{status('网页 USB 模块加载失败，请刷新网页。');}
 }
 refresh();
+async function inspectCache(){
+  try{
+    const state=await workflow.inspect(e('model').value);
+    if(state==='previous'){
+      status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
+    }else if(state==='empty'){
+      e('recovery').open=true;
+      status('模型已清空。请重开深蓝 App 到「爱车」下载原版，或撤销上次清空。');
+    }else if(state==='unrecognized'){
+      e('recovery').open=true;
+      status('未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
+    }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
+  }catch(error){status(error.message??'未识别车型缓存。');}
+}
 e('connect').onclick=()=>run(async()=>{
   status('请选择手机，并在安卓屏幕上确认 USB 调试。');
   const connected=await adapterModule.requestUsb();
   if(!connected){status('没有选择设备。');return;}
   try{
     const deviceKey=await digest(new Blob([connected.serial]));
-    workflow=createWorkflow({adapter:connected,profiles,backups,deviceKey});
+    workflow=createWorkflow({adapter:connected,profiles,backups,deviceKey,
+      chooseCache:id=>id==='sl03-app'?e('sl03-power').value:null});
     session=connected;
     connected.disconnected.then(()=>{
       if(session!==connected)return;
       session=workflow=undefined;refresh();status('手机已断开。');
     },()=>{});
-    try{
-      const state=await workflow.inspect(e('model').value);
-      if(state==='previous'){
-        status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
-      }else if(state==='empty'){
-        e('recovery').open=true;
-        status('模型已清空。请重开深蓝 App 到「爱车」下载原版，或撤销上次清空。');
-      }else if(state==='unrecognized'){
-        e('recovery').open=true;
-        status('未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
-      }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
-    }catch(error){status(error.message??'未识别车型缓存。');}
+    await inspectCache();
   }catch(error){await connected.close();throw error;}
 });
 e('disconnect').onclick=()=>run(async()=>{
@@ -215,10 +232,12 @@ e('apply').onclick=()=>run(async()=>{
   const hash=await digest(stock);
   const revision=revisions.findIndex(p=>p.sha256===hash);
   if(revision<0)throw Error('原版版本不匹配，未写入手机。');
+  const selectedPlan=(overlay?overlayStructure:structure)?.[revision];
+  if(!selectedPlan)throw Error('当前缓存版本不支持这组车衣设置，未写入手机。');
   status('正在此电脑上生成车衣，请保持手机连接。');
   const data=await new Promise((resolve,reject)=>{
     delivery={resolve,reject};
-    worker.postMessage({kind:'stock-recipe',stock,keepPaint:!profile.keepMaterialSlots&&e('keep-paint').checked,recipe:(overlay?overlayStructure:structure)[revision],draft:activeDraft,profile:revisions[revision],brightness,paintBrightness});
+    worker.postMessage({kind:'stock-recipe',stock,keepPaint:!profile.keepMaterialSlots&&e('keep-paint').checked,recipe:selectedPlan,draft:activeDraft,profile:revisions[revision],brightness,paintBrightness});
   });
   if(workflow!==activeWorkflow)throw Error('生成期间手机已断开，未写入。请重新连接后重试。');
   status('正在备份原版、写入车衣并校验。');

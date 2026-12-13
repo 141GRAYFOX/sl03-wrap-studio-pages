@@ -1,5 +1,5 @@
 // The overlay stays in CSS pixels while the renderer changes resolution.
-export function createArtworkTransform(stage, {getFrame, begin, change, end, keyboard}) {
+export function createArtworkTransform(stage, {signal, getFrame, begin, change, end, keyboard}) {
  const namespace = 'http://www.w3.org/2000/svg';
  const overlay = document.createElementNS(namespace, 'svg');
  overlay.classList.add('artwork-transform');
@@ -57,7 +57,7 @@ export function createArtworkTransform(stage, {getFrame, begin, change, end, key
  overlay.addEventListener('lostpointercapture', finish);
  window.addEventListener('blur', () => {
   if (gesture) finish({pointerId: gesture.pointerId});
- });
+ },{signal});
 
  return {
   update() {

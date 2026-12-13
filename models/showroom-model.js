@@ -88,16 +88,17 @@ export function normalizeVehicle(container, source, rotation) {
 }
 
 export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofHeight,lightBar,height,dimensions,sideToHatch=false,hasSeparateHood=false,spareCover=false,spoiler=false,roofGlassStart=charts.roofGlassStart}) {
-  const layout={...charts,s05RearTurn:key==='s05',roofGlassStart,beltline,sideToHatch,spareCover,spoiler,maxHeight:height+.08,
+  const layout={...charts,sl03Rear:key==='sl03-app',s05RearTurn:key==='s05',roofGlassStart,beltline,sideToHatch,spareCover,spoiler,maxHeight:height+.08,
     measure:mesh=>mesh.visible&&[PAINT,GLASS].includes(mesh.material.name),
     classify:(...args)=>classify(...args,{beltline,roofHeight,lightBar,hasSeparateHood,sideToHatch,spareCover})
   };
   const regions=sl03.regions.slice();
+  if(key!=='sl03-app')regions[2]={...regions[2],projection:null};
   if(spoiler)regions.push({key:"spoiler",label:"尾翼",defaultMode:"planar"});
   if(spareCover){
     regions[5]={...regions[5],hidden:false};
-    regions[6]={...regions[6],label:'后挡',glass:'rear-only',previewOnly:true};
-    regions[7]={...regions[7],key:'spare-cover',label:'备胎区',previewOnly:false};
+    regions[6]={...regions[6],label:'后挡',glass:'rear-only'};
+    regions[7]={...regions[7],key:'spare-cover',label:'备胎区'};
   }
   const base=new URL('../../downloads/',import.meta.url);
   return {
@@ -147,7 +148,7 @@ export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofH
       scene.add(car,makeContactShadow(car,wheels));
       const surfaces=prepareWrapSurfaces(car,layout);
       const preview=previewUniforms.get(uniforms);
-      const patch=wrapMaterialPatch(preview??uniforms,{...charts,premultipliedArtwork:!!preview,s05RearTurn:layout.s05RearTurn,roofGlassStart,regionCount:regions.length});
+      const patch=wrapMaterialPatch(preview??uniforms,{...charts,sl03Front:key==="sl03-app",premultipliedArtwork:!!preview,s05RearTurn:layout.s05RearTurn,roofGlassStart,regionCount:regions.length});
       const materials=new Set(surfaces.targets.map(part=>part.material));
       for(const material of materials)patch(material);
       const gloss=tuneShowroom(key,car,paint);

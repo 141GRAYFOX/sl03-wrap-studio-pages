@@ -53,6 +53,7 @@ export function roadReflection(asphalt) {
 
   const look = new THREE.Vector3(), size = new THREE.Vector2();
   return {
+    dispose(){target.dispose();},
     setWetness(value) { uniforms.moisture.value = value; },
     capture(renderer, scene, camera) {
       if (!uniforms.moisture.value || camera.position.y < .02) return;

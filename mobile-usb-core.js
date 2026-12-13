@@ -26,19 +26,86 @@ export async function prepareBundle(modelId,profile,manifest,blob){
   return {blob,checksum};
 }
 
-export function createWorkflow({adapter,profiles,backups,deviceKey}){
+export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=()=>null}){
   const profileFor=(id)=>{
     const p=Object.hasOwn(profiles,id)&&profiles[id];
     if(!p||!STOCK_DIR.test(p.cache)||!validHash(p.sha256))throw Error('该车型未接入手机车衣。');
     return p;
   };
+  const savedFor=async(path,key,sha,current)=>{
+    const local=await backups.get(key).catch(error=>{
+      if(!adapter.readPortableBackup)throw error;
+    });
+    if(local?.known?.includes(current)&&await validateBundle(local.stock).catch(()=>null)===sha)return local;
+    const original=await adapter.readPortableBackup?.(path,sha,current,MAX_BYTES);
+    if(original&&await validateBundle(original)===sha)return {stock:original,known:[current]};
+    return null;
+  };
+  const locateAlias=async(id,profiles,caches)=>{
+    if(!adapter.modelFolders)return null;
+    // Naming is only a discovery hint. An unpinned original can never qualify
+    // as an alias, including for reset. Known written bytes require a stock backup.
+    const stems=[...new Set(caches.flatMap(name=>[name,name.replace(/_?20[0-9]{2}$/,'')])
+      .filter(name=>STOCK_DIR.test(name)))];
+    const folderNames=await adapter.modelFolders(stems);
+    const isFamily=name=>STOCK_DIR.test(name)&&stems.some(s=>name===s||
+      (name.startsWith(s)&&/^_?20[0-9]{2}$/.test(name.slice(s.length))));
+    const aliases=[...new Set(folderNames)].filter(n=>isFamily(n)&&!caches.includes(n));
+    if(aliases.length>24)throw Error('车型年款缓存过多，未改动手机。');
+    const matches=[];
+    let unknown=false;
+    for(const cache of aliases){
+      const versions=(await adapter.versions(ROOT+'/'+cache)).filter(x=>VERSION.test(x));
+      if(versions.length>8)throw Error('车型年款缓存版本过多，未改动手机。');
+      for(const version of versions){
+        const path=ROOT+'/'+cache+'/'+version+'/__data';
+        if(adapter.cachePresence&&await adapter.cachePresence(path)==='missing')continue;
+        const current=await adapter.checksum(path);
+        if(!validHash(current))throw Error('未能校验车型年款缓存，未改动手机。');
+        const key=deviceKey+':'+id+':'+cache+':'+version;
+        for(const profile of profiles){
+          const entryKey=key+':'+profile.sha256;
+          let valid=current===profile.sha256;
+          if(!valid&&current===EMPTY_SHA){
+            const reset=await backups.get('reset:'+entryKey);
+            valid=Boolean(reset?.previous&&await validateBundle(reset.previous).catch(()=>null)===reset.checksum);
+          }else if(!valid)valid=Boolean(await savedFor(path,entryKey,profile.sha256,current));
+          if(valid){matches.push({profile:{...profile,cache,variants:[]},path,key:entryKey,observed:current});break;}
+        }
+        if(!matches.some(m=>m.path===path))unknown=true;
+      }
+    }
+    if(matches.length>1)throw Error('找到多个校验通过的车型年款缓存，未改动手机。');
+    if(!matches.length&&unknown)throw Error('找到了同车系的年款缓存，但模型版本没有适配，未改动手机。');
+    return matches[0]??null;
+  };
   const locate=async id=>{
-    const profile=profileFor(id);
-    const versions=(await adapter.versions(ROOT+'/'+profile.cache)).filter(x=>VERSION.test(x));
-    if(versions.length!==1)throw Error('找不到唯一的车型缓存。请在手机 App 中打开该车型，再试一次。');
-    const version=versions[0];
-    const path=ROOT+'/'+profile.cache+'/'+version+'/__data';
-    return {profile,path,key:deviceKey+':'+id+':'+version};
+    const parent=profileFor(id), alternatives=parent.variants??[];
+    const caches=[...new Set([parent.cache,...alternatives.map(v=>v.cache??parent.cache)])];
+    const choice=caches.length>1?chooseCache(id):null;
+    if(choice&&!caches.includes(choice))throw Error('所选缓存型号无效，未改动手机。');
+    const found=[];
+    for(const cache of choice?[choice]:caches){
+      if(!STOCK_DIR.test(cache))throw Error('缓存配置无效。');
+      const versions=(await adapter.versions(ROOT+'/'+cache)).filter(x=>VERSION.test(x));
+      for(const version of versions)found.push({cache,version});
+    }
+    if(!found.length&&!choice){
+      const match=await locateAlias(id,[parent,...alternatives.map(v=>({...parent,...v}))],caches);
+      if(match)return match;
+    }
+    if(found.length!==1){
+      if(new Set(found.map(f=>f.cache)).size>1)
+        throw Error('同时找到 SL03 纯电和增程缓存。请选与 App 当前显示一致的动力版本，未改动手机。');
+      throw Error(found.length?'找不到唯一的车型缓存：同一车型有多个缓存版本，未改动手机。':
+        '找不到车型缓存。请在手机 App 中打开该车型，等模型加载完成再试一次。');
+    }
+    const {cache,version}=found[0];
+    const all=[parent,...alternatives.map(v=>({...parent,...v}))].filter(p=>p.cache===cache);
+    const profile={...all[0],variants:all.slice(1)};
+    const path=ROOT+'/'+cache+'/'+version+'/__data';
+    const key=deviceKey+':'+id+(cache===parent.cache?'':':'+cache)+':'+version;
+    return {profile,path,key};
   };
   const context=async id=>{
     const {profile,path,key}=await locate(id);
@@ -54,14 +121,8 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
       return {...entry,path,current,saved:null};
     for(const entry of revisions){
       const sha=entry.profile.sha256;
-      const local=await backups.get(entry.key).catch(error=>{
-        if(!adapter.readPortableBackup)throw error;
-      });
-      if(local?.known?.includes(current)&&await validateBundle(local.stock).catch(()=>null)===sha)
-        return {...entry,path,current,saved:local};
-      const stock=await adapter.readPortableBackup?.(path,sha,current,MAX_BYTES);
-      if(stock&&await validateBundle(stock)===sha)
-        return {...entry,path,current,saved:{stock,known:[current]}};
+      const saved=await savedFor(path,entry.key,sha,current);
+      if(saved)return {...entry,path,current,saved};
     }
     return {...revisions[0],path,current,saved:null};
   };
@@ -133,7 +194,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
   }
   async function resetCache(id){
     if(!adapter.resetCache)throw Error('此 USB 连接不支持清空车型缓存。');
-    const {path,key}=await locate(id);
+    const {path,key,observed}=await locate(id);
     let current;
     try{current=await adapter.checksum(path);}
     catch(error){
@@ -141,6 +202,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
       if(presence==='missing')return {unchanged:true};
       throw Error('无法读取所选车型的模型缓存，未清空。请在「爱车」确认车型模型已经加载。',{cause:error});
     }
+    if(observed!==undefined&&current!==observed)throw Error('缓存已变化，未清空。');
     if(current===EMPTY_SHA)return {unchanged:true};
     const previous=await adapter.read(path,MAX_BYTES);
     if(!validHash(current)||await validateBundle(previous)!==current)

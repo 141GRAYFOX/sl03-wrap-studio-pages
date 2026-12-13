@@ -60,7 +60,7 @@ export function cityLens(renderer, scene, camera) {
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),lens);
   quad.frustumCulled=false;
   const ortho=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-  return (output=null)=>{
+  const render=(output=null)=>{
     renderer.getDrawingBufferSize(size);
     frame.setSize(size.x,size.y);
     uniforms.clipRange.value.set(camera.near,camera.far);
@@ -72,4 +72,6 @@ export function cityLens(renderer, scene, camera) {
     renderer.setRenderTarget(output);
     renderer.render(quad,ortho);
   };
+  render.dispose=()=>{frame.dispose();quad.geometry.dispose();lens.dispose();};
+  return render;
 }
