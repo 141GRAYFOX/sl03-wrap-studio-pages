@@ -43,8 +43,7 @@
   "sl03-app": {
     "cache": "sl03",
     "keepMaterialSlots": true,
-    "factoryOverlayStructureSha256": "b4f0c6f1b34a0c7f8e613374a2ddce0e3beb3da85923ab93a4c3bf21bfee87f3",
-    "factoryEarlyQueueStructureSha256": "a307a71085118d5675cee1366cc2085564148a5ed4ace27ba48a24e2e2d3c05e",
+    "factoryOverlayStructureSha256": "a307a71085118d5675cee1366cc2085564148a5ed4ace27ba48a24e2e2d3c05e",
     "localLayout": "sl03-app-opaque-v1",
     "sourceGeometry": "local-mirror-x",
     "sha256": "3cd5ac747a3f7985c3877e23363f4d5e768bde3154b173c267bbbf54dd9c7b13",

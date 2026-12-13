@@ -579,7 +579,6 @@ if(mobileSupported){
       const id=crypto.randomUUID();
       await saveMobile(HANDOFF_KEY,{id,createdAt:Date.now(),design});
       const params=new URLSearchParams({model:'sl03-app',fromSl03:id});
-      if(mobileEditorParams.get('sl03FilmTest')==='queue')params.set('sl03FilmTest','queue');
       location.href='./mobile-usb.html?'+params;
     }catch(error){
       mobileReport.textContent=error.message;
