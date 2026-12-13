@@ -37,3 +37,12 @@ footer a{display:inline-block;margin-top:8px}
 .flow summary{cursor:pointer}
 
 header .release-stamp{display:block;margin-top:4px;color:#a9bdd4;font-size:12px;font-variant-numeric:tabular-nums}
+
+.paint-option{display:grid;gap:7px}
+.paint-option-row{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border:1px solid #456079;border-radius:8px;background:#101a27;cursor:pointer}
+.paint-option-row input{flex:0 0 auto;width:18px;height:18px;margin:0;padding:0;accent-color:#8cc9ff;cursor:inherit}
+.paint-option-row:hover,.paint-option-row:focus-within{border-color:#8cc9ff}
+.paint-option-row:has(input:disabled){opacity:.65;cursor:default}
+.paint-option-row span{min-width:0;font-weight:600}
+.paint-option .hint{padding-inline-start:41px}
+@media(max-width:380px){.paint-option-row span{font-size:14px}}
