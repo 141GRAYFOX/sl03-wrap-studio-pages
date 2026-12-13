@@ -35,3 +35,5 @@ footer a{display:inline-block;margin-top:8px}
 .flow details{border-top:1px solid #334359;padding-top:12px}
 .flow details[open]>*:not(summary){margin-top:9px}
 .flow summary{cursor:pointer}
+
+header .release-stamp{display:block;margin-top:4px;color:#a9bdd4;font-size:12px;font-variant-numeric:tabular-nums}
