@@ -31,13 +31,16 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
     if(!p||!STOCK_DIR.test(p.cache)||!validHash(p.sha256))throw Error('该车型未接入手机车衣。');
     return p;
   };
-  const context=async id=>{
+  const locate=async id=>{
     const profile=profileFor(id);
     const versions=(await adapter.versions(ROOT+'/'+profile.cache)).filter(x=>VERSION.test(x));
     if(versions.length!==1)throw Error('找不到唯一的车型缓存。请在手机 App 中打开该车型，再试一次。');
     const version=versions[0];
     const path=ROOT+'/'+profile.cache+'/'+version+'/__data';
-    const key=deviceKey+':'+id+':'+version;
+    return {profile,path,key:deviceKey+':'+id+':'+version};
+  };
+  const context=async id=>{
+    const {profile,path,key}=await locate(id);
     const current=await adapter.checksum(path);
     if(!validHash(current))throw Error('未能校验手机里的缓存。');
     // The app may redownload a different model revision into the same directory.
@@ -63,7 +66,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
   async function authenticate(ctx){
     const {current,profile,saved}=ctx;
     if(current!==profile.sha256&&(!saved||!saved.known.includes(current)))
-      throw Error('没有找到能校验这份缓存的原版备份，未改动手机。若旧车衣由此前的测试页写入，可在那里点「将已有备份存到手机」，不用恢复车衣。');
+      throw Error('没有找到能校验这份缓存的原版备份，未改动手机。可在下方选择「清缓存重下原版」，然后重开深蓝 App 下载原版。');
     if(saved&&await validateBundle(saved.stock)!==profile.sha256)
       throw Error('原版备份校验失败，未改动手机。');
   }
@@ -124,5 +127,15 @@ export function createWorkflow({adapter,profiles,backups,deviceKey}){
     if(!adapter.savePortableBackup)throw Error('当前连接不支持将备份存到手机。');
     await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,stock);
   }
-  return {apply,restore,exportStock,inspect,saveToPhone};
+  async function resetCache(id){
+    if(!adapter.resetCache)throw Error('此 USB 连接不支持清除车型缓存。');
+    // A reset is explicit recovery, not an overwrite. It never trusts an
+    // unknown bundle as stock and does not read, delete or rewrite backups.
+    const {path}=await locate(id);
+    const current=await adapter.checksum(path);
+    if(!validHash(current)||await validateBundle(await adapter.read(path,MAX_BYTES))!==current)
+      throw Error('缓存已变化或不是有效的模型资源，未清除。');
+    await adapter.resetCache(path,current);
+  }
+  return {apply,restore,exportStock,inspect,saveToPhone,resetCache};
 }

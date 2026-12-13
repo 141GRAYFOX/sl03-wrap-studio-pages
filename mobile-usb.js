@@ -127,6 +127,7 @@ function refresh(){
   e('connect').disabled=busy||Boolean(session)||!adapterModule||!selected;
   e('disconnect').disabled=busy||!session;
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow;
+  e('reset-cache').disabled=busy||!workflow||!session?.resetCache;
   for(const input of ['offline-film','offline-paint'])e(input).disabled=busy;
   e('keep-paint').disabled=busy||Boolean(profile?.factoryOverlayStructureSha256&&!overlayStructure);
   e('apply').disabled=busy||!workflow||!ready||!activeDraft||!structure||
@@ -185,7 +186,8 @@ e('connect').onclick=()=>run(async()=>{
       if(state==='previous'){
         status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
       }else if(state==='unrecognized'){
-        status('已连接，但还没有这份缓存的可验证备份。若车衣由旧测试页写入，可在那里把已有备份存到手机，车衣不会改动。');
+        e('recovery').open=true;
+        status('未识别当前缓存。可点下方「清缓存重下原版」，再重开深蓝 App 下载原版。未改动手机。');
       }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
     }catch(error){status(error.message??'未识别车型缓存。');}
   }catch(error){await connected.close();throw error;}
@@ -218,6 +220,15 @@ e('apply').onclick=()=>run(async()=>{
   status('正在备份原版、写入车衣并校验。');
   await activeWorkflow.apply(model,data.manifest,new Blob([data.bundle]));
   status('缓存已写入并通过校验。请重新打开深蓝 App 查看。');
+});
+e('reset-cache').onclick=()=>run(async()=>{
+  if(!workflow||!session?.resetCache)return;
+  const id=e('model').value;
+  const label=e('model').selectedOptions[0]?.textContent??'当前车型';
+  if(!confirm(`仅清除「${label}」的当前模型缓存？手机上的这件车衣将移除；其它车型、App 数据和已保存的备份不受影响。App 会关闭，需重新打开「爱车」下载原版。`))return;
+  status('正在校验并清除当前车型模型缓存。');
+  await workflow.resetCache(id);
+  status('已清除当前车型的模型缓存。请重开深蓝 App，打开「爱车」中对应车型，等原版模型出现后，再回本页替换。');
 });
 e('restore').onclick=()=>run(async()=>{
   if(!workflow||!confirm('恢复所选车型的原版缓存？写入时会关闭深蓝 App。'))return;
