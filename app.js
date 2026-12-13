@@ -2,6 +2,7 @@ import {CityScene,cityTimes} from './city-scene.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {models,modelFor,modelFromQuery,familyFor,yearsFor,setModelQuery,compatibleYearDesign} from './models/catalog.js';
+import {createCameraGuard} from './camera-guard.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 
@@ -91,7 +92,9 @@ for (const [power,pos] of [[.6,[4,8,5]],[.18,[-5,3,-5]]]) {
 const indoorLights=scene.children.filter(o=>o.isLight);
 const timeButtons=[...document.querySelectorAll('#cityTimes [data-time]')];
 let city,cityTime='day';
+let guardCamera;
 function renderView(){
+  guardCamera?.(camera,orbit.target);
   if(city?.active){city.beforeRender();city.render();}
   else renderer.render(scene,camera);
 }
@@ -872,6 +875,7 @@ model.load({
 }).then(async result=>{
   vehicle=result;
   ({car,surfaces,motion,details,wheels=[]}=vehicle);
+  guardCamera=createCameraGuard(car);
   applyPaint();
   applyStudioSettings();
   updateLights();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {makeSL03TireTextures} from './tire-textures.js';
 
 // Web-only finishes by the App model's original material roles. The model's
 // geometry, UVs and hardware-specific cache are not part of this translation.
@@ -26,7 +27,7 @@ const surfaces={
   'LightB_Flash':['Rear insert',0x65202e,.36,.29,.42,2.9],
   'LightS_Flash':['Mirror insert',0x8696a7,.42,.26,.41,2.9],
   '4_轮胎_轮毂暗面':['Machined alloy',0x626872,.86,.26,.22,3.0],
-  '4_轮胎_轮面':['Rubber',0x303238,.04,.76,.04,1.75,'rubber'],
+  '4_轮胎_轮面':['Rubber',0x414247,.07,.73,.06,1.82,'rubber'],
   '0_车内_黑色塑料':['Cabin trim',0x33363d,.10,.57,.10,1.9],
   '0_车内_金属':['Cabin metal',0x8995a1,.72,.33,.16,2.75],
   '0_车内_白色':['Cabin accent',0x9d9ca0,.17,.46,.12,1.9],
@@ -75,6 +76,7 @@ function relief(kind){
 
 export function createSL03AppFinishes(){
   const materials=new Map(),maps=new Map();
+  let tire;
   return (part,finish)=>{
     const lens=finish==='2_玻璃_车灯';
     const spec=finish.startsWith('0_车内_')&&finish.includes('皮革')?leather:surfaces[finish];
@@ -89,7 +91,12 @@ export function createSL03AppFinishes(){
       else{
         const [name,color,metalness,roughness,clearcoat,envMapIntensity,detail]=spec;
         mat=new THREE.MeshPhysicalMaterial({name:'SL03 23 / '+name,color,metalness,roughness,clearcoat,clearcoatRoughness:.17,envMapIntensity});
-        if(detail&&hasUv){
+        if(detail==='rubber'&&hasUv){
+          tire??=makeSL03TireTextures();
+          mat.map=tire.color;
+          mat.normalMap=tire.normal;
+          mat.normalScale.setScalar(1.27);
+        }else if(detail&&hasUv){
           if(!maps.has(detail))maps.set(detail,detail==='grille'?grilleMesh():relief(detail));
           if(detail==='grille')mat.map=maps.get(detail);
           else{
