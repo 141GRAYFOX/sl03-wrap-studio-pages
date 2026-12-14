@@ -7,6 +7,8 @@ const rigs={
   'sl03-app':{metal:.62,gloss:.30,coat:.19,band:.30,sky:2.25,tint:0xe2f1ff,glass:{metal:.19,sky:3.15},sharedFilmLighting:true},
   s05:{metal:.65,gloss:.22,coat:.67,band:.65,sky:1.36,tint:0xe1ecfa,glass:{metal:.26,sky:1.92}},
   l06:{metal:.69,gloss:.21,coat:.78,band:.91,sky:1.44,tint:0xffe3f7},
+  // L07 native paint: metallic .94, smoothness .203, coat ratio .697.
+  l07:{metal:.94,gloss:.203,coat:.697,coatRoughness:.36,band:.60,sky:1.48,tint:0xe5efff,glass:{metal:.276,sky:2.15}},
   s7:{metal:.61,gloss:.25,coat:.52,band:.55,sky:1.19,tint:0xe2f1ff},
   g318:{metal:.14,gloss:.33,coat:.32,band:.16,sky:1.37,tint:0xfff4e7}
 };
@@ -66,7 +68,7 @@ export function tuneShowroom(key,car,paint){
   }
   paint.metalness=rig.metal;
   paint.clearcoat=rig.coat;
-  paint.clearcoatRoughness=.16;
+  paint.clearcoatRoughness=rig.coatRoughness??.16;
   paint.envMapIntensity=rig.sky;
   paint.userData.studioPanel={value:1};
   const wrap=paint.onBeforeCompile,cacheKey=paint.customProgramCacheKey();

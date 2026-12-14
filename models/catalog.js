@@ -4,7 +4,8 @@ export const models = [
   {id:'l06', name:'深蓝 L06', label:'L06', load:()=>import('./l06/model.js')},
   {id:'g318', name:'深蓝 G318', label:'G318', load:()=>import('./g318/model.js')},
   {id:'sl03-app', internal:true, family:'sl03', year:2023, name:'深蓝 SL03 2023 款', label:'SL03 App', load:()=>import('./sl03-app/model.js')},
-  {id:'s05', name:'深蓝 S05', label:'S05', load:()=>import('./s05/model.js')}
+  {id:'s05', name:'深蓝 S05', label:'S05', load:()=>import('./s05/model.js')},
+  {id:'l07', name:'深蓝 L07', label:'L07', load:()=>import('./l07/model.js')}
 ];
 
 export function modelFor(id) {

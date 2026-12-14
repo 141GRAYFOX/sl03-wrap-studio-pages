@@ -143,6 +143,7 @@ function refresh(){
   e('back').href=selected==='sl03-app'?(bridgeId?'./?model=sl03&year=2022':'./?model=sl03&year=2023'):selected?'./?model='+encodeURIComponent(selected):'./';
   e('model').disabled=busy||Boolean(session)||Boolean(activeDraft)||!selected;
   e('connect').disabled=busy||Boolean(session)||!adapterModule||!selected;
+  e('retry-usb').disabled=e('connect').disabled;
   e('disconnect').disabled=busy||!session;
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow;
   e('reset-cache').disabled=busy||!workflow||!session?.resetCache;
@@ -203,10 +204,23 @@ async function inspectCache(){
     }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
   }catch(error){status(error.message??'未识别车型缓存。');}
 }
-e('connect').onclick=()=>run(async()=>{
+function isUsbBusy(error){
+  return error?.name==='DeviceBusyError'||
+    /already (?:in )?us(?:e|ed) by another program|无法占用手机的 USB 接口/i.test(String(error?.message??''));
+}
+const connectUsb=()=>run(async()=>{
   status('请选择手机，并在安卓屏幕上确认 USB 调试。');
-  const connected=await adapterModule.requestUsb();
+  let connected;
+  try{connected=await adapterModule.requestUsb();}
+  catch(error){
+    const held=isUsbBusy(error);
+    e('usb-busy').hidden=!held;
+    if(!held)throw error;
+    status('USB 调试接口可能被占用。请释放后重新连接，未改动手机。');
+    return;
+  }
   if(!connected){status('没有选择设备。');return;}
+  e('usb-busy').hidden=true;
   try{
     const deviceKey=await digest(new Blob([connected.serial]));
     workflow=createWorkflow({adapter:connected,profiles,backups,deviceKey,
@@ -219,6 +233,7 @@ e('connect').onclick=()=>run(async()=>{
     await inspectCache();
   }catch(error){await connected.close();throw error;}
 });
+e('connect').onclick=e('retry-usb').onclick=connectUsb;
 e('disconnect').onclick=()=>run(async()=>{
   const connected=session;
   session=workflow=undefined;

@@ -1,15 +1,31 @@
 {
   "s7": {
     "cache": "s7",
-    "variants": [{"sha256":"ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9","glassStructureSha256":"fef429c6a29dbb9f237f758c845cc4d1a1f01c1b41ba459e73654ee5b348dc1f","structureSha256":"0046a85b466894b5c1074c0ee1a2aa3be41e5b295474ed2991093538e21db2ce","paintLayout":"s7Split"}],
+    "variants": [
+      {
+        "sha256": "ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9",
+        "glassStructureSha256": "fef429c6a29dbb9f237f758c845cc4d1a1f01c1b41ba459e73654ee5b348dc1f",
+        "structureSha256": "0046a85b466894b5c1074c0ee1a2aa3be41e5b295474ed2991093538e21db2ce",
+        "paintLayout": "s7Split"
+      }
+    ],
     "localLayout": "s7-opaque-v1",
     "structureSha256": "4b8119023180f5ef259f7185fe584def75692f0576ab23dfdd1f88097c1e7be0",
     "sha256": "1ee3c35f96b3154d48792d99f68e31771dbdcaad195252239cb5664a40b6ffd8",
     "paintMaterial": "1_车身_车漆",
-    "paintPresets": ["星云青"],
-    "paintMaterialIds": ["-3528358297652423561", "-7534566939407317162"],
+    "paintPresets": [
+      "星云青"
+    ],
+    "paintMaterialIds": [
+      "-3528358297652423561",
+      "-7534566939407317162"
+    ],
     "paintDefault": "#76b8b0",
-    "paintLinear": [0.4486, 0.702, 0.6552]
+    "paintLinear": [
+      0.4486,
+      0.702,
+      0.6552
+    ]
   },
   "l06": {
     "cache": "l06",
@@ -19,7 +35,11 @@
     "sourceGeometry": "local-mirror-x",
     "sha256": "e3d08b807b326d56ebbb741108fa21a02fb6b4e8ad54952289ee1a46e43d61ff",
     "paintMaterial": "CarPaint",
-    "paintPresets": ["CarPaintChange", "CarPaintChangeWhite", "CarPaintChangeBlack"]
+    "paintPresets": [
+      "CarPaintChange",
+      "CarPaintChangeWhite",
+      "CarPaintChangeBlack"
+    ]
   },
   "g318": {
     "glassStructureSha256": "492d47c064122b379ad31f2a553da759bca7749bbca7064651956074329c1005",
@@ -29,7 +49,9 @@
     "sourceGeometry": "local-mirror-x",
     "sha256": "2e15b12ee67a8a716104568bf4cb8bce3649d5496108b05b47d19bec14d57f71",
     "paintMaterial": "CarPaint",
-    "paintPresets": ["CarPaintChange"]
+    "paintPresets": [
+      "CarPaintChange"
+    ]
   },
   "s05": {
     "glassStructureSha256": "f6f8fe0cc2c0f527d4d85ac77e2b16684c0f4f91a2edde6534ec5eec3314767e",
@@ -80,5 +102,20 @@
     "paintMaterial": "1_车身_车漆",
     "paintPresets": [],
     "structureSha256": "9b15dec40b431d03e88e07e58f68179765de9dcfb22cd2f18383b56f7b233ef4"
+  },
+  "l07": {
+    "cache": "l07",
+    "paintLayout": "l07",
+    "localLayout": "l07-opaque-v1",
+    "sourceGeometry": "local-mirror-x",
+    "sha256": "2effd197ead1b386f1994d39cf01c5ba1887b871fd3fbbb239815d79a2157a22",
+    "paintMaterial": "1_车身_车漆",
+    "paintMaterialIds": [
+      "-7473651567206604121"
+    ],
+    "paintPresets": [],
+    "structureSha256": "c52d1af551777f53ddea7743e444cc7e661df6fe10ccf0af292833016ec99547",
+    "glassMaterialId": "-2329006835811843927",
+    "glassStructureSha256": "69320fb7a3d430cffa391c4cf5659643384a4013b41c713385d0b102df6c60fa"
   }
 }

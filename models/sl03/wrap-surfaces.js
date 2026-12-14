@@ -36,12 +36,15 @@ const FRONT_BLEND_START = -1.62;
 const FRONT_CENTER_Z = -.074;
 // S05: centered stock-model coordinates. The spoiler peak remains ahead
 // of the rear turn; these constants must agree between picking and rendering.
-const S05_REAR_TURN_START=1.79, S05_REAR_TURN_END=2.17;
-const S05_REAR_BLEND_IN=.30, S05_REAR_BLEND_OUT=.59;
-function rearTurn(x,depth){
-  const weight=THREE.MathUtils.smoothstep(x,S05_REAR_TURN_START,S05_REAR_TURN_END);
-  const inward=THREE.MathUtils.clamp(.91-depth,0,.54);
-  return [weight*(.67*inward-.46*Math.max(0,x-S05_REAR_TURN_START)),weight];
+const S05_REAR={start:1.79,end:2.17,outer:.91,limit:.54,lateral:.67,axial:.46,blendIn:.30,blendOut:.59};
+const L07_REAR={start:1.62,end:2.23,outer:.93,limit:.42,lateral:.73,axial:.43,blendIn:.55,blendOut:.78};
+export const sideRearTurnFor=key=>key==='s05'?true:key==='l07'?L07_REAR:false;
+const rearConfig=value=>value===true?S05_REAR:value||S05_REAR;
+function rearTurn(x,depth,config){
+  const p=rearConfig(config);
+  const weight=THREE.MathUtils.smoothstep(x,p.start,p.end);
+  const inward=THREE.MathUtils.clamp(p.outer-depth,0,p.limit);
+  return [weight*(p.lateral*inward-p.axial*Math.max(0,x-p.start)),weight];
 }
 const LEFT_MIRROR = 8;
 const MIRROR_FIRST_FACE = 1153, MIRROR_END_FACE = 1916;
@@ -172,7 +175,7 @@ function sideChart(atlas, sign, frontCenter = FRONT_CENTER_Z, beltline = .82, si
       roll*=1-turn;
     }
     if(s05RearTurn&&z>0){
-      const [delta,weight]=rearTurn(x*sign,z);
+      const [delta,weight]=rearTurn(x*sign,z,s05RearTurn);
       // The side chart's axial component collapses on the back-facing skin.
       // Trade some axial extent for lateral distance, without widening the
       // complete artwork chart by the whole bumper width. Vertical scale
@@ -447,7 +450,7 @@ export function prepareWrapSurfaces(car, layout) {
           includes(roof.planar,uv);includes(roof.curved,uv);
           roof.depth=Math.max(roof.depth,tmp.y);
         }
-        if(id===FRONT_BUMPER||glass===REAR_CORNER||id===SPOILER_REGION){
+        if(id===FRONT_BUMPER||glass===REAR_CORNER||(id===SPOILER_REGION&&layout?.spoilerSideCaps!==false)){
           const left=localRegion(regions,0,tmp,true),right=localRegion(regions,1,tmp,true);
           frontSides.set([left.x,left.y,right.x,right.y],i*4);
           const side=tmp.z>=frontCenter?0:1;
@@ -479,8 +482,10 @@ export function prepareWrapSurfaces(car, layout) {
   if(layout?.spoiler){
     for(const profile of [regions[SPOILER_REGION].planar,regions[SPOILER_REGION].curved]){
       profile.atlasBounds={min:profile.min.clone(),size:profile.max.clone().sub(profile.min)};
-      profile.min.x=-SPOILER_SEAM_FRONT;
-      profile.max.x=SPOILER_SEAM_FRONT;
+      if(layout.spoilerSideCaps!==false){
+        profile.min.x=-SPOILER_SEAM_FRONT;
+        profile.max.x=SPOILER_SEAM_FRONT;
+      }
     }
   }
   for(const region of regions)for(const profile of [region.planar,region.curved]){
@@ -515,7 +520,7 @@ export function regionPoint(region, uv, depth=region.depth) {
   return region.u.clone().multiplyScalar(local.x).addScaledVector(region.v,local.y).addScaledVector(region.axis,depth);
 }
 
-export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,spareCover=false,s05RearTurn=false}={}) {
+export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,spareCover=false,s05RearTurn=false,spoilerSideCaps=true}={}) {
   if(!hit)return null;
   const {a,b,c}=hit.face,geometry=hit.object.geometry, mark=geometry.attributes.wrapMark;
   const id=mark.getX(a),glass=mark.getY(a);
@@ -538,8 +543,8 @@ export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTE
   if(mirrorProjection)uv.multiplyScalar(mirrorPerspective(depth));
   if(glass===3&&rest.x<roofGlassStart)return null;
   const side=rest.z>=frontCenter?0:1;
-  const spoilerEnd=id===SPOILER_REGION&&Math.abs(rest.z)>=spoilerHalfWidth(rest.x);
-  if(spoilerEnd||((id===FRONT_BUMPER||glass===REAR_CORNER&&(!s05RearTurn||Math.abs(rest.z)>S05_REAR_BLEND_IN))&&preferredRegion===side)){
+  const spoilerEnd=spoilerSideCaps&&id===SPOILER_REGION&&Math.abs(rest.z)>=spoilerHalfWidth(rest.x);
+  if(spoilerEnd||((id===FRONT_BUMPER||glass===REAR_CORNER&&(!s05RearTurn||Math.abs(rest.z)>rearConfig(s05RearTurn).blendIn))&&preferredRegion===side)){
     const sides=geometry.attributes.wrapFrontSides;
     if(getState(side).mode==='curved'){
       uv.set(0,0);
@@ -549,7 +554,7 @@ export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTE
         uv.y+=weight*(side===0?sides.getY(index):sides.getW(index));
       });
     }else{
-      const turn=s05RearTurn&&glass===REAR_CORNER?rearTurn(rest.x,Math.abs(rest.z))[0]:0;
+      const turn=s05RearTurn&&glass===REAR_CORNER?rearTurn(rest.x,Math.abs(rest.z),s05RearTurn)[0]:0;
       uv.set((rest.x+turn)*(side===0?1:-1),rest.y);
     }
     return {id:side,rest,world:hit.point,glass,uv};
@@ -557,12 +562,13 @@ export function wrapHit(hit, getState, preferredRegion, {frontCenter=FRONT_CENTE
   return {id,rest,world:hit.point,glass,uv};
 }
 
-export function wrapMaterialPatch(uniforms, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,displayPlate=true,sl03Front=false,regionCount=definitions.length,s05RearTurn=false,premultipliedArtwork=false}={}) {
+export function wrapMaterialPatch(uniforms, {frontCenter=FRONT_CENTER_Z,roofGlassStart=ROOF_GLASS_START,displayPlate=true,sl03Front=false,regionCount=definitions.length,s05RearTurn=false,premultipliedArtwork=false,spoilerSideCaps=true}={}) {
+  const rear=rearConfig(s05RearTurn);
   const ids=Array.from({length:regionCount},(_,i)=>i);
   const samplers=ids.map(i=>`uniform sampler2D wrap${i};`).join('\n');
   const sample=ids.map(i=>`if (id == ${i}) return straightArtwork(texture2D(wrap${i},uv));`).join('\n');
   return material=>{
-    material.customProgramCacheKey=()=>`wrap-${sl03Front}-${frontCenter}-${roofGlassStart}-${displayPlate}-${regionCount}-${s05RearTurn}-${premultipliedArtwork}`;
+    material.customProgramCacheKey=()=>`wrap-${sl03Front}-${frontCenter}-${roofGlassStart}-${displayPlate}-${regionCount}-${JSON.stringify(s05RearTurn)}-${premultipliedArtwork}-${spoilerSideCaps}`;
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms);
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -615,7 +621,7 @@ int region = int(vWrapMark.x);
 int surfaceKind = int(vWrapMark.y);
 bool rail = surfaceKind == ${ROOF_RAIL};
 bool rearCorner = surfaceKind == ${REAR_CORNER};
-bool spoiler = region == ${SPOILER_REGION};
+bool spoiler = ${spoilerSideCaps?'true':'false'} && region == ${SPOILER_REGION};
 vec3 spoilerBase = diffuseColor.rgb;
 bool glass = surfaceKind > 0 && !rail && !rearCorner;
 float filmAlpha = 0.0;
@@ -625,9 +631,9 @@ float filmRoughness = -1.0;
 vec2 leftPoint = wrapOptions[0].x > 0.5 ? vWrapFrontSides.xy : vWrapRest.xy;
 vec2 rightPoint = wrapOptions[1].x > 0.5 ? vWrapFrontSides.zw : vec2(-vWrapRest.x,vWrapRest.y);
 if (${s05RearTurn?'true':'false'} && rearCorner) {
- float turn=smoothstep(${S05_REAR_TURN_START.toFixed(2)},${S05_REAR_TURN_END.toFixed(2)},vWrapRest.x);
- float inward=clamp(.91-abs(vWrapRest.z),0.0,.54);
- float shift=turn*(.67*inward-.46*max(0.0,vWrapRest.x-${S05_REAR_TURN_START.toFixed(2)}));
+ float turn=smoothstep(${rear.start.toFixed(2)},${rear.end.toFixed(2)},vWrapRest.x);
+ float inward=clamp(${rear.outer.toFixed(2)}-abs(vWrapRest.z),0.0,${rear.limit.toFixed(2)});
+ float shift=turn*(${rear.lateral.toFixed(2)}*inward-${rear.axial.toFixed(2)}*max(0.0,vWrapRest.x-${rear.start.toFixed(2)}));
  if(wrapOptions[0].x<.5)leftPoint.x+=shift;
  if(wrapOptions[1].x<.5)rightPoint.x-=shift;
 }
@@ -665,7 +671,7 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
    // independent rear design without dragging a sliver of its source edge
    // across the whole rear or creating another hard seam.
    if (${s05RearTurn?'true':'false'} && rearCorner) sideArtwork.a*=smoothstep(
-     ${S05_REAR_BLEND_IN.toFixed(2)},${S05_REAR_BLEND_OUT.toFixed(2)},abs(vWrapRest.z));
+     ${rear.blendIn.toFixed(2)},${rear.blendOut.toFixed(2)},abs(vWrapRest.z));
    diffuseColor.rgb = mix(diffuseColor.rgb,sideArtwork.rgb,sideArtwork.a);
    filmAlpha = sideArtwork.a;
    if (sideArtwork.a > 0.0) filmRoughness=wrapOptions[side].w;

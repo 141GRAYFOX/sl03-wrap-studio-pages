@@ -9,7 +9,7 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-13T17:14:07Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 01:14:07</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T02:42:35Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 10:42:35</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
@@ -25,6 +25,11 @@
     </select>
   </label>
   <div class="buttons"><button id="connect" type="button" disabled>连接安卓手机</button><button id="disconnect" type="button" disabled>断开连接</button></div>
+  <section id="usb-busy" aria-label="USB 接口占用排查" hidden>
+    <p class="hint">请在任务管理器的「详细信息」中结束名为 adb（adb.exe）的进程，再重试连接。</p>
+    <p class="hint">如果没找到 adb，请断开其他连接了手机的网页，或关闭占用 USB 调试的工具后再试。</p>
+    <div class="buttons"><button id="retry-usb" type="button" disabled>重新连接手机</button></div>
+  </section>
   <div id="offline-build-area" class="flow" hidden>
     <h2>2. 备份并替换</h2>
     <p class="hint" id="design-scope">已带入工作室当前设计。当前设计仅替换车漆。设计、缓存和备份均不上传。</p>

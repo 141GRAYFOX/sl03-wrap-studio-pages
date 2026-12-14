@@ -121,7 +121,7 @@ function renderView(){
 
 const maxRearBleed=isSL03?240:modelEntry.id==='l06'?160:0;
 $('rearBleed').max=maxRearBleed;
-const newRegion=id=>({frontOverlap:0,layers:[],active:0,bleed:0,frontWindow:false,rearWindow:false,hideRearGlass:regions[id].glass==='rear',
+const newRegion=id=>({frontOverlap:0,layers:[],active:0,bleed:0,frontWindow:false,rearWindow:false,hideRearGlass:regions[id].glass==='rear'&&regions[id].defaultHideRearGlass!==false,
   mode:regions[id].defaultMode,color:null,finish:'inherit'});
 const store=regions.map((_,id)=>newRegion(id));
 const textures=regions.map(()=>makeArtworkTexture(model.previewAlpha===true));
@@ -616,7 +616,7 @@ function expectedMobileCoverage(){
   });
 }
 document.getElementById("usbRecovery").href="./mobile-usb.html?model="+encodeURIComponent(modelEntry.id==='sl03'?'sl03-app':modelEntry.id);
-const mobileSupported=['s7','l06','g318','s05','sl03-app'].includes(modelEntry.id);
+const mobileSupported=['s7','l06','g318','s05','sl03-app','l07'].includes(modelEntry.id);
 if(mobileSupported){
   const deps=Promise.all([import('./mobile-local/render-atlas.js'),import('./mobile-storage.js'),
     fetch('./models/mobile-profiles.json').then(r=>{if(!r.ok)throw Error('车型配置加载失败');return r.json();})]);
@@ -648,6 +648,7 @@ if(mobileSupported){
       await new Promise(resolve=>setTimeout(resolve,0));
       const [{renderMobileAtlas},{saveMobile},profiles]=await deps;
       const id=modelEntry.id,profile=profiles[id];
+      if(id==='l07'&&glassFilm&&!profile?.glassStructureSha256)throw Error('这版 L07 玻璃适配暂不可用，请先关闭玻璃图案后再替换。');
       const lateBlock=mobileInputBlock();
       if(lateBlock)throw Error(lateBlock);
       const expectedCoverage=expectedMobileCoverage();
@@ -734,7 +735,7 @@ async function restoreDesign(data) {
       const layers=await Promise.all(section.layers.map(readArtwork));
       const mode=projection&&Object.hasOwn(projection.options,section.mode)?section.mode:defaultMode;
       return {...newRegion(id),layers,mode,frontOverlap:limit(section.frontOverlap,-200,200,0),bleed:limit(section.bleed,0,maxRearBleed,0),frontWindow:!!section.frontWindow,rearWindow:!!section.rearWindow,color:/^#[0-9a-f]{6}$/i.test(section.color)?section.color:null,
-        hideRearGlass:glass==='rear'&&section.hideRearGlass!==false,
+        hideRearGlass:glass==='rear'&&(typeof section.hideRearGlass==='boolean'?section.hideRearGlass:newRegion(id).hideRearGlass),
         finish:model.finishes.includes(section.finish)?section.finish:'inherit',
         active:Math.trunc(limit(section.active,0,Math.max(0,layers.length-1),0))};
     }));

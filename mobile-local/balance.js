@@ -1,3 +1,5 @@
+import {mobileGlassTiles} from './atlas-tiles.js';
+
 export function transparentPaintAtlas(rgba,coverage,fallback,film){
   if(rgba.length!==coverage.length||rgba.length%4||!Array.isArray(fallback)||fallback.length!==3||
      !fallback.every(x=>Number.isInteger(x)&&x>=0&&x<=255)||!Number.isInteger(film)||film<5||film>250)
@@ -27,8 +29,7 @@ export function balanceAtlas(rgba,coverage,fallback,film,paint,width=4096,tile=1
      ![film,paint].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('贴图覆盖数据或亮度参数不匹配。');
   const base=fallback.map(x=>srgb[x]),body=base.map(x=>clamp(x*paint/100));
   const border=body.map(encoded);
-  // G318 uses tile 7 for the spare cover. S05 uses tile 10 for the spoiler.
-  const glassTiles=modelId==='g318'?[10,11,12,15]:modelId==='s05'?[7,11,12,15]:[7,10,11,12];
+  const glassTiles=mobileGlassTiles(modelId);
   const nearest=new Int32Array(tile*tile);
   function dist(source,x,y){
     if(!source)return 1e9;

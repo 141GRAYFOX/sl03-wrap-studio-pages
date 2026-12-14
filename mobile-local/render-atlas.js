@@ -1,4 +1,5 @@
-import {wrapMaterialPatch,FRONT_SIDE_GLASS} from '../models/sl03/wrap-surfaces.js';
+import {mobileSideGlassTile,mobileRoofGlassTile,mobileRearGlassTile} from './atlas-tiles.js';
+import {wrapMaterialPatch,FRONT_SIDE_GLASS,sideRearTurnFor} from '../models/sl03/wrap-surfaces.js';
 
 import {requireRegionCoverage} from './coverage-audit.js';
 
@@ -20,10 +21,9 @@ export function mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides){
 export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{modelId,profile,paintHex,buildMapping=false,fixedOpaque=false,captureProjection=false,glassFilm=false,expectedCoverage=null}){
     const TILE=1024,N=4,SIZE=TILE*N,padding=10;
     const chartId=(id,kind)=>{
-      // Keep S05's spoiler (10) and G318's spare cover (7) out of the glass tiles.
-      if(kind===3&&modelId==='g318')return 15;
-      if(kind===1||kind===FRONT_SIDE_GLASS)return modelId==='s05'&&id===0?15:10+id;
-      return kind===2?12:kind===4?13+id:id;
+      if(kind===3)return mobileRoofGlassTile(modelId);
+      if(kind===1||kind===FRONT_SIDE_GLASS)return mobileSideGlassTile(modelId,id);
+      return kind===2?mobileRearGlassTile:kind===4?13+id:id;
     };
     // Sample artwork in the selected mode while packing into the verified stock UV layout.
     const fixedSides=fixedOpaque&&modelId!=='l06';
@@ -102,7 +102,7 @@ void main(){
   resultColor=vec4(encoded,diffuseColor.a);
 }`;
     const generated={uniforms:{},vertexShader:'',fragmentShader:fragment};
-    const hook={};wrapMaterialPatch(uniforms,{frontCenter:0,sl03Front:modelId==="sl03-app",roofGlassStart:modelId==='s05'?-.14:-3,displayPlate:false,s05RearTurn:modelId==='s05',regionCount:store.length})(hook);hook.onBeforeCompile(generated);
+    const hook={};wrapMaterialPatch(uniforms,{frontCenter:0,sl03Front:modelId==="sl03-app",roofGlassStart:modelId==='s05'?-.14:-3,displayPlate:false,s05RearTurn:sideRearTurnFor(modelId),spoilerSideCaps:modelId!=='l07',regionCount:store.length})(hook);hook.onBeforeCompile(generated);
     const material=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:generated.uniforms,
       side:THREE.DoubleSide,depthTest:false,depthWrite:false,
       vertexShader:`in vec3 r;in vec4 p;in vec4 s;in vec2 m;in vec4 base;in float audit;

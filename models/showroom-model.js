@@ -4,7 +4,7 @@ import {tuneShowroom,shadeRecesses} from './studio-lighting.js';
 import {makeContactShadow,createDoorShadows} from './contact-shadow.js';
 import sl03 from './sl03/model.js';
 import {loadShowroom,paintRoughness} from './sl03/showroom-materials.js';
-import {prepareWrapSurfaces,wrapMaterialPatch,wrapHit,projectPoint,REAR_CORNER,ROOF_RAIL,FRONT_SIDE_GLASS} from './sl03/wrap-surfaces.js';
+import {prepareWrapSurfaces,wrapMaterialPatch,wrapHit,projectPoint,REAR_CORNER,ROOF_RAIL,FRONT_SIDE_GLASS,sideRearTurnFor} from './sl03/wrap-surfaces.js';
 import {createDetails,createMotion} from './vehicle-parts.js';
 
 export const PAINT='A1_car_paint_m';
@@ -87,13 +87,14 @@ export function normalizeVehicle(container, source, rotation) {
   return source;
 }
 
-export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofHeight,lightBar,height,dimensions,sideToHatch=false,hasSeparateHood=false,spareCover=false,spoiler=false,roofGlassStart=charts.roofGlassStart}) {
-  const layout={...charts,sl03Rear:key==='sl03-app',s05RearTurn:key==='s05',roofGlassStart,beltline,sideToHatch,spareCover,spoiler,maxHeight:height+.08,
+export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofHeight,lightBar,height,dimensions,sideToHatch=false,hasSeparateHood=false,spareCover=false,spoiler=false,mergeRearWingGlass=false,glassRoughness=.13,roofGlassStart=charts.roofGlassStart}) {
+  const layout={...charts,spoilerSideCaps:key!=='l07',sl03Rear:key==='sl03-app',s05RearTurn:sideRearTurnFor(key),roofGlassStart,beltline,sideToHatch,spareCover,spoiler,maxHeight:height+.08,
     measure:mesh=>mesh.visible&&[PAINT,GLASS].includes(mesh.material.name),
     classify:(...args)=>classify(...args,{beltline,roofHeight,lightBar,hasSeparateHood,sideToHatch,spareCover})
   };
   const regions=sl03.regions.slice();
   if(key!=='sl03-app')regions[2]={...regions[2],projection:null};
+  if(mergeRearWingGlass)regions[6]={...regions[6],label:'后挡玻璃与尾翼',defaultHideRearGlass:false};
   if(spoiler)regions.push({key:"spoiler",label:"尾翼",defaultMode:"planar"});
   if(spareCover){
     regions[5]={...regions[5],hidden:false};
@@ -103,6 +104,13 @@ export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofH
   const base=new URL('../../downloads/',import.meta.url);
   return {
     ...sl03,bodyColor,regions,
+    ...(mergeRearWingGlass?{restoreSections(sections){
+      if(!sections||typeof sections!=='object'||Array.isArray(sections)||!sections.spoiler)return sections;
+      const {spoiler,tailgate,...rest}=sections;
+      if(!Array.isArray(spoiler.layers)||(tailgate&&!Array.isArray(tailgate.layers)))throw Error('图层格式不正确');
+      const layers=[...spoiler.layers,...(tailgate?.layers??[])];
+      return {...rest,tailgate:{...spoiler,...tailgate,layers,active:0}};
+    }}:{}),
     showFrame(id,motion,details){return sl03.showFrame(id===10?6:id,motion,details);},
     previewAlpha:key==='sl03-app',
     createUniforms(textures){
@@ -148,7 +156,7 @@ export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofH
       scene.add(car,makeContactShadow(car,wheels));
       const surfaces=prepareWrapSurfaces(car,layout);
       const preview=previewUniforms.get(uniforms);
-      const patch=wrapMaterialPatch(preview??uniforms,{...charts,sl03Front:key==="sl03-app",premultipliedArtwork:!!preview,s05RearTurn:layout.s05RearTurn,roofGlassStart,regionCount:regions.length});
+      const patch=wrapMaterialPatch(preview??uniforms,{...charts,sl03Front:key==="sl03-app",premultipliedArtwork:!!preview,s05RearTurn:layout.s05RearTurn,spoilerSideCaps:layout.spoilerSideCaps,roofGlassStart,regionCount:regions.length});
       const materials=new Set(surfaces.targets.map(part=>part.material));
       for(const material of materials)patch(material);
       const gloss=tuneShowroom(key,car,paint);
@@ -160,7 +168,7 @@ export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofH
           paint.color.set(color);
           paint.roughness=polished?.10:finish==='gloss'?gloss:paintRoughness[finish];
           car.traverse(part=>{
-            if(part.isMesh&&part.material.name===GLASS)part.material.roughness=polished?.065:.13;
+            if(part.isMesh&&part.material.name===GLASS)part.material.roughness=polished?Math.min(.065,glassRoughness):glassRoughness;
           });
         },
         setLights(day,beam){
