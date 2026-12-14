@@ -1,7 +1,12 @@
-// Optional S07 visual model in the one independently verified S7 cache revision.
+// Optional S07 visual model in explicitly verified S7 cache revisions.
 // The browser calls this only after the existing stock/recipe/coverage checks.
 export const S07_DONOR_SHA='80589eacc7911a1cc684d9c54e76d48b4817821a2f682751fa996060bf1eea61';
-export const S7_TARGET_SHA='ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9';
+// Split body: handset tested. Original body: exact input, controller contract and mock restore checked.
+const s7Targets=new Set([
+  'ab81b95cd6ad6272144983113baddabe8a575f74d8e6688b8be69fd3e5eceba9',
+  '1ee3c35f96b3154d48792d99f68e31771dbdcaad195252239cb5664a40b6ffd8',
+]);
+export const isS7CrossTargetSha=value=>s7Targets.has(value);
 const serialized='CAB-ea1542da9391601a16f83b984b978dc6';
 const assetPrefix='060000007330372e616200000d0200000100000067f0';
 const rootPrefix='0400000000000000851a2ce2cfb6651300000000a226';
@@ -37,7 +42,7 @@ function swapField(record,offset,from,to){
 }
 
 export async function retargetS07ToS7(output,donorHash,targetHash){
-  if(donorHash!==S07_DONOR_SHA||targetHash!==S7_TARGET_SHA)stop();
+  if(donorHash!==S07_DONOR_SHA||!isS7CrossTargetSha(targetHash))stop();
   const node=output?.nodes?.find(v=>v.name===serialized);
   const {data}=output??{};
   if(!node||!(data instanceof Uint8Array)||node.offset<0||node.length<6464||node.offset+node.length>data.length)stop();

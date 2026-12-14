@@ -1,5 +1,5 @@
 import {projectionHash} from './mobile-local/projection-hash.js';
-import {S07_DONOR_SHA,S7_TARGET_SHA} from './mobile-local/s07-on-s7.js';
+import {S07_DONOR_SHA,isS7CrossTargetSha} from './mobile-local/s07-on-s7.js';
 import {models} from './models/catalog.js';
 import {createWorkflow,digest} from './mobile-usb-core.js';
 import {readMobile} from './mobile-storage.js';
@@ -335,8 +335,9 @@ e('apply').onclick=()=>run(async()=>{
   let target,stock;
   if(cross){
     const targetStock=await activeWorkflow.exportStock(targetId,replaceProgress);
-    if(await digest(targetStock)!==S7_TARGET_SHA)throw Error('当前 S7 缓存版本尚不支持 S07 外观替换，未写入手机。');
-    target={modelId:targetId,stockSha256:S7_TARGET_SHA};
+    const targetHash=await digest(targetStock);
+    if(!isS7CrossTargetSha(targetHash))throw Error('这份 S7 原版尚不支持换成 S07，未写入手机。请保留当前缓存，可下载原版备份供核对。');
+    target={modelId:targetId,stockSha256:targetHash};
     stock=e('s07-donor').files[0]??await activeWorkflow.exportStock('s07',replaceProgress).catch(()=>{
       throw Error('未能读取手机上的 S07 原版。可选择本地 S07 原版备份后再试，未写入手机。');
     });
