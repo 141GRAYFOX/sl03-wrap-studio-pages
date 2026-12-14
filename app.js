@@ -1,7 +1,7 @@
 import {CityScene,cityTimes} from './city-scene.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {models,modelFor,modelFromQuery,familyFor,yearsFor,setModelQuery,compatibleYearDesign} from './models/catalog.js';
+import {models,modelFor,modelFromQuery,familyFor,yearsFor,selectorFor,variantsFor,setModelQuery,compatibleYearDesign} from './models/catalog.js';
 import {createCameraGuard} from './camera-guard.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
@@ -51,13 +51,17 @@ const {camera:cameraSpec,controls:modelControls}=model;
 const isSL03=familyFor(modelEntry)==='sl03';
 const screenTools=isSL03?await import('./models/sl03/screen-projection.js'):null;
 const regions=isSL03?screenTools.screenRegions(model.regions):model.regions;
-const modelSelector=$('vehicleModel'),yearSelector=$('vehicleYear');
-for(const entry of models.filter(entry=>!entry.internal))modelSelector.add(new Option(entry.name,entry.id));
+const modelSelector=$('vehicleModel'),yearSelector=$('vehicleYear'),variantSelector=$('vehicleVariant');
+for(const entry of models.filter(entry=>!entry.internal&&(!entry.series||entry.id===entry.series)))modelSelector.add(new Option(entry.seriesName??entry.name,entry.id));
+const variants=variantsFor(modelEntry);
+for(const entry of variants)variantSelector.add(new Option(entry.label,entry.id));
+variantSelector.hidden=$('vehicleVariantLabel').hidden=variants.length<2;
 const years=yearsFor(modelEntry);
 for(const entry of years)yearSelector.add(new Option(entry.year+' 款',String(entry.year)));
 yearSelector.hidden=$('vehicleYearLabel').hidden=years.length<2;
 function resetModelSelectors(){
-  modelSelector.value=familyFor(modelEntry);
+  modelSelector.value=selectorFor(modelEntry);
+  variantSelector.value=modelEntry.id;
   yearSelector.value=String(modelEntry.year??'');
 }
 resetModelSelectors();
@@ -616,7 +620,7 @@ function expectedMobileCoverage(){
   });
 }
 document.getElementById("usbRecovery").href="./mobile-usb.html?model="+encodeURIComponent(modelEntry.id==='sl03'?'sl03-app':modelEntry.id);
-const mobileSupported=['s7','l06','g318','s05','sl03-app','l07'].includes(modelEntry.id);
+const mobileSupported=['s7','l06','g318','s05','sl03-app','l07','s07'].includes(modelEntry.id);
 if(mobileSupported){
   const deps=Promise.all([import('./mobile-local/render-atlas.js'),import('./mobile-storage.js'),
     fetch('./models/mobile-profiles.json').then(r=>{if(!r.ok)throw Error('车型配置加载失败');return r.json();})]);
@@ -856,7 +860,7 @@ async function selectModel(requested){
   if(!requested||requested.id===modelEntry.id)return;
   if(!ready||loadingProject||pendingArtwork||mobileBusy){
     resetModelSelectors();
-    $('modelStatus').textContent='请等当前文件处理完成后再切换车型或年款。';
+    $('modelStatus').textContent='请等当前文件处理完成后再切换车型、年款或车身版本。';
     return;
   }
   const main=document.querySelector('main');
@@ -909,6 +913,7 @@ async function selectModel(requested){
   }
 }
 modelSelector.onchange=e=>selectModel(modelFor(e.target.value));
+variantSelector.onchange=e=>selectModel(variants.find(entry=>entry.id===e.target.value));
 yearSelector.onchange=e=>selectModel(years.find(entry=>String(entry.year)===e.target.value));
 window.addEventListener('pageshow',event=>{
   if(!mounted||!event.persisted||!ready)return;

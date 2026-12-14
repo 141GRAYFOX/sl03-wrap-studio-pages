@@ -1,6 +1,6 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>深蓝车衣工作室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/"}}</script></head><body><header inert><div><span class="mark" aria-hidden="true">D</span><div class="studio-brand-copy"><strong>深蓝车衣工作室</strong><time class="release-stamp" data-release-stamp datetime="2026-12-14T08:24:33Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 16:24:33</time></div><small>WRAP STUDIO · 预览版</small></div><div class="header-actions"><button id="resetCamera">重置视角</button><button class="primary" id="save">保存效果图</button></div></header><main inert aria-busy="true"><section class="canvas"><div id="viewer"></div><div class="canvas-hint"><span class="mouse-hint">左键移动图案 · 右键旋转视角 · 滚轮缩放</span><span class="touch-hint">拖动图案移动 · 拖动空白处转车</span></div><nav class="views"><button data-view="front">前方</button><button data-view="left">左侧</button><button data-view="right">右侧</button><button data-view="back">后方</button><button data-view="top">俯视</button></nav></section><aside class="editor" aria-label="车衣工作室工具">
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>深蓝车衣工作室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/"}}</script></head><body><header inert><div><span class="mark" aria-hidden="true">D</span><div class="studio-brand-copy"><strong>深蓝车衣工作室</strong><time class="release-stamp" data-release-stamp datetime="2026-12-14T13:15:09Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 21:15:09</time></div><small>WRAP STUDIO · 预览版</small></div><div class="header-actions"><button id="resetCamera">重置视角</button><button class="primary" id="save">保存效果图</button></div></header><main inert aria-busy="true"><section class="canvas"><div id="viewer"></div><div class="canvas-hint"><span class="mouse-hint">左键移动图案 · 右键旋转视角 · 滚轮缩放</span><span class="touch-hint">拖动图案移动 · 拖动空白处转车</span></div><nav class="views"><button data-view="front">前方</button><button data-view="left">左侧</button><button data-view="right">右侧</button><button data-view="back">后方</button><button data-view="top">俯视</button></nav></section><aside class="editor" aria-label="车衣工作室工具">
   <div class="editor-toolbar">
-    <div class="model-field"><label for="vehicleModel">车型</label><select id="vehicleModel"></select><label for="vehicleYear" id="vehicleYearLabel" hidden>年款</label><select id="vehicleYear" hidden></select><p id="modelStatus" class="minor" role="status"></p></div>
+    <div class="model-field"><label for="vehicleModel">车型</label><select id="vehicleModel"></select><label for="vehicleYear" id="vehicleYearLabel" hidden>年款</label><select id="vehicleYear" hidden></select><label for="vehicleVariant" id="vehicleVariantLabel" hidden>车身版本</label><select id="vehicleVariant" hidden></select><p id="modelStatus" class="minor" role="status"></p></div>
     <a id="mobileEntry" class="mobile-wrap-entry" href="./mobile.html">替换 App 车衣</a>
     <div class="editor-tabs" role="tablist" aria-label="工作室工具">
       <button type="button" id="tab-artwork" role="tab" aria-controls="panel-artwork" aria-selected="true">车衣</button>
@@ -39,7 +39,7 @@
       <p id="localS7Status" role="status" class="minor"></p><button id="skipFailedArtwork" type="button" hidden>忽略未加载的图片</button>
       <details class="usb-guide">
         <summary>App 车衣替换指南 · 开启 USB 调试</summary>
-        <p>适用于安卓手机上的深蓝汽车 App。支持已适配缓存版本的 S7、L06、G318、S05、SL03 和 L07（目前仅增程版）。替换只改变这台手机里 App 显示的车辆模型外观。</p>
+        <p>适用于安卓手机上的深蓝汽车 App。支持已适配缓存版本的 S7（S07）、L06、G318、S05、SL03 和 L07（目前仅增程版）。替换只改变这台手机里 App 显示的车辆模型外观。</p>
         <ol>
           <li><strong>准备手机和电脑</strong>
             <p>在手机 App 的「爱车」页打开目标车型，等 3D 模型完整显示。用自己的电脑和能传数据的 USB 线，打开 Chrome 或 Edge 普通窗口访问本站。请避开无痕模式，以免丢失备份。</p>
@@ -93,11 +93,16 @@
 <div id="vehicleWindows"><div class="window-controls" id="windowControls"></div><div class="layer-actions"><button id="windowsUp">全部升起</button><button id="windowsDown">全部降下</button></div></div></div>
 </section>
 <footer class="contact">
-  <a id="addQQ" href="tencent://AddContact/?fromId=45&amp;fromSubId=1&amp;subcmd=all&amp;uin=176061840" title="用 QQ 添加好友，未能打开时可复制号码搜索">
-    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M19 6v6m-3-3h6"/></svg>
-    加我 QQ，反馈使用情况 <span id="qqNumber">176061840</span>
-  </a>
-  <button type="button" id="copyQQ" title="复制 QQ 号" aria-label="复制 QQ 号" aria-live="polite">复制</button>
+  <div class="contact-card">
+    <div class="contact-feedback">
+      <a id="addQQ" href="tencent://AddContact/?fromId=45&amp;fromSubId=1&amp;subcmd=all&amp;uin=176061840" title="用 QQ 添加好友，未能打开时可复制号码搜索">
+        <span class="contact-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-3.6A8.5 8.5 0 1 1 21 11.5Z"/><path d="M9 12h.01m3.5 0h.01m3.5 0h.01"/></svg></span>
+        <span class="contact-copy"><span>加我 QQ，反馈使用情况</span><strong id="qqNumber">176061840</strong></span>
+      </a>
+      <button type="button" id="copyQQ" title="复制 QQ 号" aria-label="复制 QQ 号" aria-live="polite">复制</button>
+    </div>
+    <p class="free-tool-notice"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 22 20H2L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>本工具完全免费，如果你是通过付费获取到本工具链接，那么你被骗了</span></p>
+  </div>
 </footer>
 </aside></main>
 <section id="loading" class="loading-screen" aria-labelledby="loading-title">

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {panelRoles} from './panels.js';
-import {attachPivot,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
+import {attachFoldingMirror,attachPivot,foldingMirrorMount,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
 import {exteriorPaint,mark,normalizeVehicle,showroomModel,vehicleGlass} from '../showroom-model.js';
 
 const files=[new URL('../../assets/s05.glb',import.meta.url).href];
@@ -118,7 +118,7 @@ function assemble([gltf],color){
   });
   const trunk=objects.get(root+'/Trunk');
   const hatch=attachPivot(car,center(trunk),[trunk],across,62);
-  const mirrors=folds.map((parts,i)=>attachPivot(doors[i*2].node,parts.length?center(parts[0]):center(doors[i*2].node),parts,up,i?62:-62));
+  const mirrors=folds.map((parts,i)=>attachFoldingMirror(doors[i*2].node,foldingMirrorMount(parts,parts.length?center(parts[0]):center(doors[i*2].node)),parts));
   const wheels=keys.map(key=>{
     const node=objects.get(root+'/Wheel/A/A_'+key);
     return rigidWheel(car,[node],center(node));

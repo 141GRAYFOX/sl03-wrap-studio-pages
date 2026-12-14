@@ -117,5 +117,20 @@
     "structureSha256": "c52d1af551777f53ddea7743e444cc7e661df6fe10ccf0af292833016ec99547",
     "glassMaterialId": "-2329006835811843927",
     "glassStructureSha256": "69320fb7a3d430cffa391c4cf5659643384a4013b41c713385d0b102df6c60fa"
+  },
+  "s07": {
+    "cache": "s07",
+    "paintLayout": "s07",
+    "structureSha256": "419773d0619a2a81f9f376a748466bc0d3b02f65a0a0432850934c59ae720b17",
+    "glassStructureSha256": "67f6c3f443947cf0892c4ffdf59f01ba310f19c7d6c97797dc713056ccf30574",
+    "localLayout": "s07-opaque-v1",
+    "sourceGeometry": "local-mirror-x",
+    "sha256": "80589eacc7911a1cc684d9c54e76d48b4817821a2f682751fa996060bf1eea61",
+    "paintMaterial": "1_车身_车漆",
+    "paintMaterialIds": [
+      "-8098851792652826448"
+    ],
+    "paintPresets": [],
+    "glassMaterialId": "7395666564235682122"
   }
 }

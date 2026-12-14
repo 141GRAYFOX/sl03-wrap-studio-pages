@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {attachPivot,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
+import {attachFoldingMirror,attachPivot,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
 import {exteriorPaint,mark,normalizeVehicle,showroomModel,vehicleGlass} from '../showroom-model.js';
 
 const files=[new URL('../../assets/g318.glb',import.meta.url).href];
@@ -136,10 +136,12 @@ function assemble([gltf],color){
   const hinge=(object,degrees)=>attachPivot(car,object.getWorldPosition(new THREE.Vector3()),[object],up,degrees);
   const doors=doorNodes.map((door,id)=>hinge(door,id<2?-57:57));
   const hatch=hinge(trunk,trunk.getWorldPosition(new THREE.Vector3()).z<0?86:-86);
+  const mirrorMounts=[0,2].map((id,i)=>doorNodes[id].localToWorld(new THREE.Vector3(.15,.33,i===0?-.055:.055)));
+  // The source door bases are not symmetric; mirror the calibrated +Z mount.
+  const mount=mirrorMounts.find(point=>point.z>0);
   const mirrors=mirrorParts.map((parts,id)=>{
-    const door=doorNodes[id*2];
-    const center=door.localToWorld(new THREE.Vector3(.15,.33,id===0?-.055:.055));
-    return attachPivot(doors[id*2].node,center,parts,up,id===0?58:-58);
+    const center=mount.clone();center.z*=Math.sign(mirrorMounts[id].z);
+    return attachFoldingMirror(doors[id*2].node,center,parts,58);
   });
   const wheels=wheelNodes.map(wheel=>rigidWheel(car,[wheel],wheel.getWorldPosition(new THREE.Vector3())));
   return {car,paint,doors,hatch,panes,mirrors,wheels,lights:[...lights]};

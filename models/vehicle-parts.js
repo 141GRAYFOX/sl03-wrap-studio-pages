@@ -122,6 +122,46 @@ export function attachPivot(parent, center, objects, axis, degrees) {
   return {node,end};
 }
 
+// Normalized studio vehicles face -X; rearward is +X. Positive world-Y rotation
+// moves the +Z mirror toward the rear. A reflected parent reverses axial rotation.
+export function mirrorFoldQuaternion(parent, worldCenter, degrees=62) {
+  parent.updateWorldMatrix(true,false);
+  const local=parent.worldToLocal(worldCenter.clone());
+  const axis=parent.worldToLocal(worldCenter.clone().add(new THREE.Vector3(0,1,0))).sub(local).normalize();
+  const orientation=Math.sign(parent.matrixWorld.determinant())||1;
+  const side=worldCenter.z<0?-1:1;
+  return new THREE.Quaternion().setFromAxisAngle(axis,THREE.MathUtils.degToRad(degrees*side*orientation));
+}
+
+// Some catalog meshes have part transforms at the door root, not the physical hinge.
+// For split cap geometry use its referenced vertices; its attribute array still contains
+// vertices from the original, much larger panel.
+export function foldingMirrorMount(parts, fallback) {
+  const cap=parts.find(part=>part.userData.wrapRole==='mirror');
+  if(!cap)return fallback;
+  cap.updateWorldMatrix(true,false);
+  const positions=cap.geometry.attributes.position,index=cap.geometry.index;
+  const point=new THREE.Vector3(),center=new THREE.Vector3();
+  let inboard=Infinity;
+  const count=index?.count??positions.count;
+  if(!count)return fallback;
+  for(let i=0;i<count;i++){
+    point.fromBufferAttribute(positions,index?index.getX(i):i).applyMatrix4(cap.matrixWorld);
+    center.add(point);
+    inboard=Math.min(inboard,Math.abs(point.z));
+  }
+  center.divideScalar(count);
+  center.x-=.025;
+  center.z=Math.sign(center.z)*inboard;
+  return center;
+}
+
+export function attachFoldingMirror(parent, center, parts, degrees=62) {
+  const mirror=attachPivot(parent,center,parts,new THREE.Vector3(0,1,0),0);
+  mirror.end.copy(mirrorFoldQuaternion(parent,center,degrees));
+  return mirror;
+}
+
 export function createMotion(parts,onMove) {
   const hinges=parts.map(({node,end})=>({node,end,amount:0,target:0}));
   const neutral=new THREE.Quaternion();

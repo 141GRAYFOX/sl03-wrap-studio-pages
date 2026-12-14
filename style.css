@@ -87,15 +87,23 @@ button:disabled, input:disabled, select:disabled { opacity:.5; cursor:default; }
 .usb-guide li::marker { color:#91c9ff; font-weight:700; }
 .usb-guide h3 { margin:16px 0 5px; border-top:1px solid #293442; padding-top:12px; }
 .mobile-tools { display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:12px; font-size:13px; }
-.mobile-tools a, .contact a { color:#acd6ff; text-underline-offset:3px; }
-.contact { display:flex; flex:none; align-items:center; justify-content:flex-end; gap:9px; padding:7px 19px calc(7px + env(safe-area-inset-bottom)); border-top:1px solid #293747; font-size:13px; }
-.contact a { display:flex; align-items:center; gap:6px; text-decoration:none; min-height:28px; }
-.contact svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
-.contact button { padding:5px 9px; color:#c2d0df; font-size:12px; }
-.contact a:hover, .mobile-tools a:hover { color:#e7edf5; text-decoration:underline; }
-.contact :focus-visible, .usb-guide summary:focus-visible, .mobile-tools a:focus-visible { outline:2px solid #a7d4ff; outline-offset:3px; }
+.mobile-tools a { color:#acd6ff; text-underline-offset:3px; }
+.contact { flex:none; padding:6px 12px calc(10px + env(safe-area-inset-bottom)); }
+.contact-card { padding:8px; border:1px solid #314459; border-radius:12px; background:linear-gradient(145deg,#172634,#121b27); }
+.contact-feedback { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+.contact a { display:flex; align-items:center; gap:8px; min-width:0; color:#b7ddff; text-decoration:none; border-radius:6px; }
+.contact-icon { display:grid; place-items:center; flex:none; width:30px; height:30px; color:#9ed0ff; background:#213b51; border-radius:8px; }
+.contact svg { display:block; width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.contact-copy { display:grid; gap:2px; color:#b7cbe0; font-size:11px; line-height:1.1; }
+.contact-copy strong { color:#e0f1ff; font-size:14px; font-variant-numeric:tabular-nums; letter-spacing:.035em; }
+.contact button { flex:none; min-height:30px; padding:4px 9px; color:#d3ebff; background:#193047; border-color:#38546e; font-size:12px; }
+.contact button:hover { background:#243e58; border-color:#84baff; }
+.contact .free-tool-notice { display:flex; align-items:flex-start; gap:5px; margin:0; padding:5px 6px; border:1px solid #6e5334; border-radius:6px; background:#30261b; color:#ffdda7; font-size:12px; line-height:1.4; }
+.contact .free-tool-notice svg { flex:none; width:13px; height:13px; margin-top:2px; }
+.contact a:hover strong, .mobile-tools a:hover { color:#e7edf5; text-decoration:underline; }
+.contact :focus-visible, .usb-guide summary:focus-visible, .mobile-tools a:focus-visible { outline:2px solid #a7d4ff; outline-offset:2px; }
 @media(max-width:800px) {
-  .contact { padding:4px 14px calc(4px + env(safe-area-inset-bottom)); }
+  .contact { padding:4px 10px calc(8px + env(safe-area-inset-bottom)); }
 }
 
 .loading-screen {

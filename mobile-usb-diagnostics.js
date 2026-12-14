@@ -3,7 +3,7 @@ const ACTIONS=new Set(['connect','disconnect','replace','backup-to-phone','downl
 const STAGES=new Set(['stock','stock-read','backup-read','structure','coverage','atlas','mips','package','backup',
   'cache-read','backup-record-begin','backup-record-end','backup-send','backup-check','write','stage-old','stage-new',
   'stage-check','commit','verify']);
-const MODELS=new Set(['s7','l06','g318','s05','sl03-app','l07']);
+const MODELS=new Set(['s7','l06','g318','s05','sl03-app','l07','s07']);
 const SAFE_UNITS=new Set(['bytes','分区','层','步','项']);
 function counter(value){return Number.isSafeInteger(value)&&value>=0?value:undefined;}
 export function classifyDiagnosticError(error){

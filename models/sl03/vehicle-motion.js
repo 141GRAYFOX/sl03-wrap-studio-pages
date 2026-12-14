@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mirrorFoldQuaternion} from '../vehicle-parts.js';
 
 export function createVehicleMotion(doors, hatch, onMove) {
   const hinges = [...doors, hatch].map((node, index) => {
@@ -57,7 +58,6 @@ function setupMirror(door,side,pickables){
   const worldPivot=new THREE.Vector3(-.745,1.033,side*.85);
   pivot.position.copy(model.worldToLocal(worldPivot.clone()));
   pivot.updateWorldMatrix(true,false);
-  const axis=model.worldToLocal(worldPivot.clone().add(new THREE.Vector3(0,1,0))).sub(pivot.position).normalize();
   for(const mesh of [...model.children]){
     if(!mesh.isMesh || mesh.material.name==='windows_m')continue;
     const name=mesh.material.name;
@@ -79,7 +79,7 @@ function setupMirror(door,side,pickables){
     if(selection.kept)mesh.geometry=selection.kept;
     else mesh.visible=false;
   }
-  const end=new THREE.Quaternion().setFromAxisAngle(axis,THREE.MathUtils.degToRad(65*side));
+  const end=mirrorFoldQuaternion(model,worldPivot,65);
   return {pivot,end};
 }
 

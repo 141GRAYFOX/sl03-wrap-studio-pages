@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {panelRoles} from './panels.js';
 import {l07MaterialFinishes} from './finishes.js';
-import {attachPivot,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
+import {attachFoldingMirror,attachPivot,foldingMirrorMount,prefabParts,rigidWheel,sharpenVehicleTextures,splitSurface} from '../vehicle-parts.js';
 import {exteriorPaint,mark,normalizeVehicle,showroomModel,vehicleGlass} from '../showroom-model.js';
 
 const files=[new URL('../../assets/l07.glb',import.meta.url).href];
@@ -68,7 +68,7 @@ function assemble([gltf],color){
     const node=objects.get(root+'/Wheel/A_20/A_20_'+key);
     return rigidWheel(car,[node],center(node));
   });
-  const mirrors=folds.map((parts,i)=>attachPivot(doors[i*2].node,center(parts[0]),parts,up,i?62:-62));
+  const mirrors=folds.map((parts,i)=>attachFoldingMirror(doors[i*2].node,foldingMirrorMount(parts,center(parts[0])),parts));
   return {car,paint,doors,hatch,panes,mirrors,wheels,lights:[...lamps]};
 }
 export default showroomModel({label:'L07',key:'l07',bodyColor:'#aab0b8',files,assemble,

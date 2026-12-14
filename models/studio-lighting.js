@@ -9,6 +9,8 @@ const rigs={
   l06:{metal:.69,gloss:.21,coat:.78,band:.91,sky:1.44,tint:0xffe3f7},
   // L07 native paint: metallic .94, smoothness .203, coat ratio .697.
   l07:{metal:.94,gloss:.203,coat:.697,coatRoughness:.36,band:.60,sky:1.48,tint:0xe5efff,glass:{metal:.276,sky:2.15}},
+  // Exact S07 shader (.236 spread, .584 clear coat); neutral studio lighting.
+  s07:{metal:1,gloss:.236,coat:.584,coatRoughness:.50,band:.56,sky:1.38,tint:0xe4ecfa},
   s7:{metal:.61,gloss:.25,coat:.52,band:.55,sky:1.19,tint:0xe2f1ff},
   g318:{metal:.14,gloss:.33,coat:.32,band:.16,sky:1.37,tint:0xfff4e7}
 };
