@@ -70,3 +70,8 @@ header .release-stamp{display:block;margin-top:4px;color:#a9bdd4;font-size:12px;
 .shared-cache-note p{margin:.3rem 0 0}
 
 .free-tool-notice { margin:16px 0 0; padding:12px 0 0; border-top:1px solid #293747; color:#f4cf92; font-size:13px; line-height:1.5; }
+
+.cache-outlines{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.5rem}
+.cache-outlines button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2rem;max-width:100%;font-size:.82rem}
+.cache-outlines svg{display:block;width:8rem;height:3.45rem;fill:currentColor;opacity:.86}
+.cache-outlines button[aria-pressed=true]{outline:2px solid #add8fa;outline-offset:1px}

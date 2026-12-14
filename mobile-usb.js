@@ -1,4 +1,5 @@
 import {projectionHash} from './mobile-local/projection-hash.js';
+import cacheOutlines from './mobile-local/cache-outlines.js';
 import {S07_DONOR_SHA,isS7CrossTargetSha} from './mobile-local/s07-on-s7.js';
 import {models} from './models/catalog.js';
 import {createWorkflow,digest} from './mobile-usb-core.js';
@@ -73,6 +74,59 @@ window.addEventListener('pageshow',event=>{if(event.persisted&&crossAvailable&&!
   e('s07-target').value='s07';refresh();if(workflow)run(inspectCache);
 }});
 const crossTarget=()=>crossAvailable&&targetControl.value==='s7';
+const candidateControl=e('cache-candidate');
+let cacheChoices=[];
+const liveOutlines=new WeakMap();
+let previewTimer,previewJob,previewUsb;
+const canReadOutline=c=>typeof c.observed==='string'&&c.state!=='empty'&&c.state!=='unavailable';
+const outlineWorkerURL=new URL('./mobile-local/outline-worker.js',import.meta.url);
+function extractOutline(blob){
+  return new Promise(resolve=>{
+    let worker,timer;
+    const done=path=>{clearTimeout(timer);worker?.terminate();resolve(typeof path==='string'?path:null);};
+    try{
+      worker=new Worker(outlineWorkerURL,{type:'module'});
+      worker.onmessage=event=>done(event.data?.path);
+      worker.onerror=()=>done(null);
+      timer=setTimeout(()=>done(null),10000);
+      worker.postMessage({blob});
+    }catch{done(null);}
+  });
+}
+function scheduleOutline(){
+  if(!candidateControl||!workflow||busy||previewJob||previewTimer)return;
+  const pending=c=>canReadOutline(c)&&!liveOutlines.has(c);
+  const highlighted=cacheChoices.find(c=>candidateKey(c)===candidateControl.value);
+  const entry=highlighted&&pending(highlighted)?highlighted:cacheChoices.find(pending);
+  if(!entry)return;
+  previewTimer=setTimeout(()=>{
+    previewTimer=undefined;
+    if(!workflow||busy||!cacheChoices.includes(entry)){scheduleOutline();return;}
+    // Reconsider priority after the delay so a click travels before background reads.
+    const active=cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&pending(c))??entry;
+    const flow=workflow,id=selectedTarget();
+    liveOutlines.set(active,{pending:true});
+    previewJob=(async()=>{
+      let path=null;
+      try{
+        const reading=flow.readCandidateOutline(id,active);
+        previewUsb=reading;
+        let blob;
+        try{blob=await reading;}finally{if(previewUsb===reading)previewUsb=undefined;}
+        if(flow===workflow)path=await extractOutline(blob);
+      }catch{}
+      liveOutlines.set(active,{path});
+      if(flow===workflow&&cacheChoices.includes(active)){
+        const button=[...e('cache-outlines').querySelectorAll('button')].find(b=>b.dataset.cacheKey===candidateKey(active));
+        if(button)paintOutline(button.lastElementChild,active,cacheOutlines);
+      }
+    })().finally(()=>{previewJob=undefined;scheduleOutline();});
+  },180);
+}
+const candidateKey=c=>c.cache+':'+c.version;
+const usable=c=>Boolean(c?.stockSha)&&['stock','previous'].includes(c.state)&&(!crossTarget()||isS7CrossTargetSha(c.stockSha));
+const selectable=c=>Boolean(c)&&(usable(c)||(!crossTarget()&&['empty','unrecognized'].includes(c.state)));
+const chosenCache=()=>candidateControl?cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&selectable(c)):undefined;
 const selectedTarget=()=>crossTarget()?'s7':e('model').value;
 const crossLabel=()=>crossTarget()?'手机里的 S7':e('model').selectedOptions[0]?.textContent??'所选车型';
 if(draft&&!activeDraft&&!bridgeError)bridgeError=draft.finishes?
@@ -211,6 +265,11 @@ if(activeDraft){
 function refresh(){
   e('sl03-power-row').hidden=e('model').value!=='sl03-app';
   e('sl03-power').disabled=busy;
+  if(candidateControl){
+    e('cache-candidate-row').hidden=!workflow;
+    candidateControl.disabled=busy||!workflow||!cacheChoices.some(selectable);
+    e('cache-candidate-refresh').disabled=busy||!workflow;
+  }
   if(targetControl){
     e('s07-target-row').hidden=!crossAvailable;
     targetControl.disabled=busy;
@@ -223,17 +282,30 @@ function refresh(){
   e('connect').disabled=busy||Boolean(session)||!adapterModule||!selected;
   e('retry-usb').disabled=e('connect').disabled;
   e('disconnect').disabled=busy||!session;
-  for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow;
-  e('reset-cache').disabled=busy||!workflow||!session?.resetCache;
-  e('undo-reset').disabled=busy||!workflow||!session?.replace;
+  const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
+  for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
+  e('reset-cache').disabled=busy||!workflow||!session?.resetCache||crossTarget()||
+    Boolean(candidateControl)&&(!chosen||chosen.state==='empty');
+  e('undo-reset').disabled=busy||!workflow||!session?.replace||crossTarget()||
+    Boolean(candidateControl)&&chosen?.state!=='empty';
+  if(candidateControl)for(const button of e('cache-outlines').querySelectorAll('button')){
+    const entry=cacheChoices.find(c=>candidateKey(c)===button.dataset.cacheKey);
+    button.disabled=busy||!workflow||!selectable(entry);
+    button.setAttribute('aria-pressed',String(candidateControl.value===button.dataset.cacheKey));
+  }
   for(const input of ['offline-film','offline-paint'])e(input).disabled=busy;
   e('keep-paint').disabled=busy||Boolean(profile?.factoryOverlayStructureSha256&&!overlayStructure);
-  e('apply').disabled=busy||!workflow||!ready||!activeDraft||!structure||
+  e('apply').disabled=busy||!workflow||!ready||!activeDraft||!structure||missingChoice||
     Boolean(profile?.factoryOverlayStructureSha256&&e('keep-paint').checked&&!overlayStructure);
+  scheduleOutline();
 }
 e('model').onchange=refresh;
-if(targetControl)targetControl.onchange=()=>{refresh();if(workflow)run(inspectCache);};
-e('sl03-power').onchange=()=>{if(workflow)run(inspectCache);};
+if(targetControl)targetControl.onchange=()=>{refresh();if(workflow)run(inspectSelectedTarget);};
+if(candidateControl){
+  candidateControl.onchange=()=>{refresh();if(workflow&&chosenCache())run(inspectCache);};
+  e('cache-candidate-refresh').onclick=()=>run(inspectSelectedTarget);
+}
+e('sl03-power').onchange=()=>{if(workflow)run(inspectSelectedTarget);};
 e('keep-paint').onchange=refresh;
 
 let db;
@@ -262,7 +334,7 @@ async function run(action,operation){
   if(busy)return;
   if(operation)diagnostics.begin(operation,{model:selectedTarget(),power:e('sl03-power').value,keepPaint:e('keep-paint').checked});
   busy=true;refresh();
-  try{await action();if(operation)diagnostics.finish('ok');}catch(error){if(operation)diagnostics.finish('error',error);endReplace(false);status(error.message??'操作失败，请重试。');}
+  try{if(previewUsb)await previewUsb.catch(()=>{});await action();if(operation)diagnostics.finish('ok');}catch(error){if(operation)diagnostics.finish('error',error);endReplace(false);status(error.message??'操作失败，请重试。');}
   finally{busy=false;refresh();}
 }
 if(enabled){
@@ -270,6 +342,88 @@ if(enabled){
   catch{status('网页 USB 模块加载失败，请刷新网页。');}
 }
 refresh();
+const candidateStateText={stock:'已校验原版',previous:'已校验备份，可换新',empty:'缓存为空',unrecognized:'未通过校验',unavailable:'无法读取'};
+const candidateTitle=c=>(c.base==='sl03_2025'?'SL03 纯电':c.base==='sl03'?'SL03 增程':c.base.toUpperCase())+
+  (c.cache!==c.base?' · '+c.cache.toUpperCase():'')+' · '+c.version.slice(0,4)+'…'+c.version.slice(-6);
+const candidateInfo=c=>usable(c)?candidateStateText[c.state]+' '+c.stockSha.slice(0,8):
+    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(selectable(c)?'，仅恢复操作':'');
+function updateCandidateState(state,stockSha){
+  const choice=chosenCache();
+  if(!choice)return;
+  choice.state=state;
+  if(stockSha!==undefined)choice.stockSha=stockSha;
+  const option=candidateControl.selectedOptions[0];
+  if(option)option.textContent=candidateTitle(choice)+'（'+candidateInfo(choice)+'）';
+  renderOutlineCards(cacheChoices,cacheOutlines);
+}
+function paintOutline(slot,c,outlines){
+  slot.replaceChildren();
+  const live=liveOutlines.get(c);
+  const pathData=live?.path??(c.stockSha&&outlines?.[c.stockSha]);
+  if(typeof pathData==='string'&&pathData.length<4800&&/^M[0-9 ,LZ]+$/.test(pathData)){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 224 96');svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',live?.path?'刚从手机缓存提取的侧面轮廓':'对应原版缓存的侧面轮廓');
+    path.setAttribute('d',pathData);svg.append(path);slot.append(svg);
+  }else{
+    const hint=document.createElement('small');
+    hint.textContent=live&&!live.pending||!canReadOutline(c)?'暂无缓存轮廓':'等待提取轮廓…';
+    slot.append(hint);
+  }
+}
+function renderOutlineCards(found,outlines){
+  const box=e('cache-outlines');
+  box.replaceChildren();
+  if(!found.length)return;
+  for(const c of found){
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.cacheKey=candidateKey(c);
+    const description=document.createElement('span');
+    description.textContent=candidateTitle(c)+'（'+candidateInfo(c)+'）';
+    button.append(description);
+    const slot=document.createElement('span');
+    button.append(slot);paintOutline(slot,c,outlines);
+    button.onclick=()=>{
+      if(!selectable(c)||busy)return;
+      candidateControl.value=candidateKey(c);
+      candidateControl.onchange();
+    };
+    box.append(button);
+  }
+  refresh();
+}
+async function inspectSelectedTarget(){
+  if(!candidateControl)return inspectCache();
+  const currentWorkflow=workflow,previous=candidateControl.value,id=selectedTarget();
+  const note=e('cache-candidate-note');
+  cacheChoices=[];e('cache-outlines').replaceChildren();
+  candidateControl.replaceChildren(new Option('正在查找车型缓存…',''));
+  note.textContent='正在读取并校验候选缓存，不会改动手机。';
+  try{
+    const found=await currentWorkflow.listCandidates(id);
+    if(currentWorkflow!==workflow||id!==selectedTarget())return;
+    cacheChoices=found;
+    const choices=found.filter(selectable);
+    candidateControl.replaceChildren(new Option('请选择车型缓存',''));
+    for(const c of found){
+      const option=new Option(candidateTitle(c)+'（'+candidateInfo(c)+'）',candidateKey(c));
+      option.disabled=!selectable(c);
+      candidateControl.add(option);
+    }
+    candidateControl.value=choices.some(c=>candidateKey(c)===previous)?previous:
+      choices.length===1&&found.length===1?candidateKey(choices[0]):'';
+    note.textContent=found.length?'找到 '+found.length+' 份，'+found.filter(usable).length+' 份可用于替换。轮廓会逐份读取，优先选中项。':
+      '未找到该车型缓存。请先在手机 App 打开对应车辆的「爱车」页，再点重新查找。';
+    if(chosenCache())await inspectCache();
+    else status(choices.length?'请选择对应的车型缓存。':'没有可替换的缓存，未改动手机。');
+    if(currentWorkflow===workflow&&cacheChoices===found)renderOutlineCards(found,cacheOutlines);
+  }catch(error){
+    note.textContent=error.message??'未能查找缓存。';
+    candidateControl.replaceChildren(new Option('无法列出缓存',''));
+    throw error;
+  }
+}
 async function inspectCache(){
   try{
     const state=await workflow.inspect(selectedTarget());
@@ -306,19 +460,20 @@ const connectUsb=()=>run(async()=>{
   try{
     const deviceKey=await digest(new Blob([connected.serial]));
     workflow=createWorkflow({adapter:connected,profiles,backups,deviceKey,
-      chooseCache:id=>id==='sl03-app'?e('sl03-power').value:null});
-    session=connected;
+      chooseCache:id=>id==='sl03-app'?e('sl03-power').value:null,
+      chooseEntry:id=>candidateControl&&id===selectedTarget()?chosenCache()??false:null});
+    session=connected;cacheChoices=[];if(candidateControl)candidateControl.value='';
     connected.disconnected.then(()=>{
       if(session!==connected)return;
-      diagnostics.usbDisconnected();session=workflow=undefined;endReplace(false);refresh();status('手机已断开。');
+      diagnostics.usbDisconnected();session=workflow=undefined;cacheChoices=[];endReplace(false);refresh();status('手机已断开。');
     },()=>{});
-    await inspectCache();
+    await inspectSelectedTarget().catch(error=>status(error.message??'未能查找缓存。'));
   }catch(error){await connected.close();throw error;}
 },'connect');
 e('connect').onclick=e('retry-usb').onclick=connectUsb;
 e('disconnect').onclick=()=>run(async()=>{
   const connected=session;
-  session=workflow=undefined;
+  session=workflow=undefined;cacheChoices=[];
   await connected.close();
   status('已断开。');
 },'disconnect');
@@ -327,6 +482,7 @@ e('apply').onclick=()=>run(async()=>{
   const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
   if(![brightness,paintBrightness].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('亮度请输入 5%–250% 的整数。');
   const targetId=selectedTarget(),cross=crossTarget();
+  if(candidateControl&&!usable(chosenCache()))throw Error('请先选择校验通过的车型缓存。');
   if(!confirm((cross?'确认把手机里的 S7 外观换成 S07？S07 缓存不写入。':'确认替换所选车型的车衣？')+'\n\n同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
@@ -358,10 +514,11 @@ e('apply').onclick=()=>run(async()=>{
   replaceProgress('backup');
   await activeWorkflow.apply(targetId,data.manifest,new Blob([data.bundle]),replaceProgress);
   endReplace(true);
+  updateCandidateState('previous',data.manifest.stockSha256);
   status(cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。');
 },'replace');
 e('reset-cache').onclick=()=>run(async()=>{
-  if(!workflow||!session?.resetCache)return;
+  if(!workflow||!session?.resetCache||crossTarget())return;
   const id=selectedTarget();
   const label=crossLabel();
   if(!confirm('先备份「'+label+'」的当前模型，再清空该文件的内容？不删文件，不影响其它车型。App 会关闭，请重新打开「爱车」下载原版；下载失败可从本浏览器撤销。'))return;
@@ -369,16 +526,21 @@ e('reset-cache').onclick=()=>run(async()=>{
   const result=await workflow.resetCache(id);
   status((result.unchanged?'当前车型缓存已经为空或不存在。':'当前模型已备份，文件内容已清空。')+
     '请重开深蓝 App 到「爱车」下载原版。下载失败且文件仍为空时，可点「撤销上次清空」。');
+  updateCandidateState('empty');
 });
 e('undo-reset').onclick=()=>run(async()=>{
-  if(!workflow||!confirm('把本浏览器保存的旧模型恢复到当前空缓存？若 App 已重新下载，网页不会覆盖。'))return;
+  if(!workflow||crossTarget()||!confirm('把本浏览器保存的旧模型恢复到当前空缓存？若 App 已重新下载，网页不会覆盖。'))return;
   await workflow.undoReset(selectedTarget());
   status('已恢复清空前的模型并校验通过。请重开深蓝 App。');
+  const message='已恢复清空前的模型并校验通过。请重开深蓝 App。';
+  if(candidateControl)await inspectSelectedTarget().catch(()=>{});
+  status(message);
 });
 e('restore').onclick=()=>run(async()=>{
   if(!workflow||!confirm('恢复「'+crossLabel()+'」的原版缓存？写入时会关闭深蓝 App。'))return;
   status('正在校验并恢复原版。');
   const result=await workflow.restore(selectedTarget());
+  updateCandidateState('stock');
   status(result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。');
 });
 e('save-phone-backup').onclick=()=>run(async()=>{

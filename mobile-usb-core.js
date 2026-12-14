@@ -26,7 +26,7 @@ export async function prepareBundle(modelId,profile,manifest,blob){
   return {blob,checksum};
 }
 
-export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=()=>null}){
+export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=()=>null,chooseEntry=()=>null}){
   const profileFor=(id)=>{
     const p=Object.prototype.hasOwnProperty.call(profiles,id)&&profiles[id];
     if(!p||!STOCK_DIR.test(p.cache)||!validHash(p.sha256))throw Error('该车型未接入手机车衣。');
@@ -79,7 +79,75 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(!matches.length&&unknown)throw Error('找到了同车系的年款缓存，但模型版本没有适配，未改动手机。');
     return matches[0]??null;
   };
+  function candidateFamily(id){
+    const parent=profileFor(id);
+    const profiles=[parent,...(parent.variants??[]).map(v=>({...parent,...v}))];
+    const roots=[...new Set(profiles.map(p=>p.cache))];
+    if(roots.some(name=>!STOCK_DIR.test(name)))throw Error('缓存配置无效。');
+    const power=roots.length>1?chooseCache(id):null;
+    if(power&&!roots.includes(power))throw Error('所选缓存型号无效。');
+    const baseFor=cache=>{
+      if(typeof cache!=='string'||!STOCK_DIR.test(cache))return null;
+      if(roots.includes(cache))return cache;
+      const matches=roots.filter(root=>cache.startsWith(root)&&/^_?20[0-9]{2}$/.test(cache.slice(root.length)));
+      return matches.length===1?matches[0]:null;
+    };
+    return {parent,profiles,roots,power,baseFor};
+  }
+  function candidateEntry(id,cache,version,family=candidateFamily(id)){
+    const {parent,profiles,power,baseFor}=family;
+    const base=baseFor(cache);
+    if(!base||power&&power!==base||typeof version!=='string'||!VERSION.test(version))
+      throw Error('所选车型缓存无效，未改动手机。');
+    const pool=profiles.filter(p=>p.cache===base).map(p=>({...p,cache}));
+    return {profile:{...pool[0],variants:pool.slice(1)},path:ROOT+'/'+cache+'/'+version+'/__data',
+      key:deviceKey+':'+id+(cache===parent.cache?'':':'+cache)+':'+version,alias:cache!==base,base};
+  }
+  async function listCandidates(id){
+    const family=candidateFamily(id);
+    const {roots,power,baseFor}=family;
+    const visible=cache=>{const base=baseFor(cache);return base&&(!power||base===power);};
+    const caches=[...new Set([...roots,...(await adapter.modelFolders?.(roots)??[])])].filter(visible).sort();
+    if(caches.length>8)throw Error('候选缓存文件夹过多，未改动手机。');
+    const entries=[];
+    for(const cache of caches){
+      const versions=[...new Set((await adapter.versions(ROOT+'/'+cache)).filter(v=>VERSION.test(v)))].sort();
+      if(entries.length+versions.length>16)throw Error('候选缓存版本过多，未改动手机。');
+      for(const version of versions)entries.push({cache,version});
+    }
+    const results=[];
+    for(const {cache,version} of entries){
+      const entry=candidateEntry(id,cache,version,family);
+      try{
+        if(await adapter.cachePresence?.(entry.path)==='missing')continue;
+        const ctx=await contextAt(entry);
+        const state=ctx.current===EMPTY_SHA?'empty':ctx.current===ctx.profile.sha256?'stock':ctx.saved?'previous':'unrecognized';
+        results.push({cache,version,base:entry.base,state,observed:ctx.current,stockSha:state==='stock'||state==='previous'?ctx.profile.sha256:null});
+      }catch{results.push({cache,version,base:entry.base,state:'unavailable',stockSha:null});}
+    }
+    return results;
+  }
+  // Read-only independent of write qualification. Only registered model folders and
+  // exact listed cache names are admitted; unrecognized contents still cannot be applied.
+  async function readCandidateOutline(id,picked){
+    const entry=candidateEntry(id,picked.cache,picked.version);
+    if(!validHash(picked.observed)||picked.observed===EMPTY_SHA||
+       !(await adapter.versions(ROOT+'/'+picked.cache)).includes(picked.version)||
+       await adapter.checksum(entry.path)!==picked.observed)throw Error('候选缓存已变化，请重新查找。');
+    const cap=48*1024*1024;
+    const bytes=await adapter.read(entry.path,cap);
+    if(!(bytes instanceof Blob)||bytes.size>cap||await validateBundle(bytes)!==picked.observed)
+      throw Error('无法从当前候选缓存读取轮廓。');
+    return bytes;
+  }
   const locate=async id=>{
+    const picked=chooseEntry(id);
+    if(picked!==null){
+      if(!picked)throw Error('请从网页列出的缓存中选择一份，未改动手机。');
+      const entry=candidateEntry(id,picked.cache,picked.version);
+      if(!(await adapter.versions(ROOT+'/'+picked.cache)).includes(picked.version))throw Error('所选缓存已变化，请重新查找。');
+      return entry;
+    }
     const parent=profileFor(id), alternatives=parent.variants??[];
     const caches=[...new Set([parent.cache,...alternatives.map(v=>v.cache??parent.cache)])];
     const choice=caches.length>1?chooseCache(id):null;
@@ -107,14 +175,14 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     const key=deviceKey+':'+id+(cache===parent.cache?'':':'+cache)+':'+version;
     return {profile,path,key};
   };
-  const context=async(id,onProgress)=>{
-    const {profile,path,key}=await locate(id);
+  const context=(id,onProgress)=>locate(id).then(entry=>contextAt(entry,onProgress));
+  async function contextAt({profile,path,key,alias=false},onProgress){
     const current=await adapter.checksum(path);
     if(!validHash(current))throw Error('未能校验手机里的缓存。');
     if(current===EMPTY_SHA)return {profile,path,key,current,saved:null};
     // The app may redownload a different model revision into the same directory.
     // Keep the legacy backup key, but isolate each additional verified revision.
-    const revisions=[{profile,key},...(profile.variants??[]).map(variant=>({
+    const revisions=[{profile,key:alias?key+':'+profile.sha256:key},...(profile.variants??[]).map(variant=>({
       profile:{...profile,...variant},key:key+':'+variant.sha256
     }))];
     for(const entry of revisions)if(current===entry.profile.sha256)
@@ -125,7 +193,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
       if(saved)return {...entry,path,current,saved};
     }
     return {...revisions[0],path,current,saved:null};
-  };
+  }
   async function authenticate(ctx){
     const {current,profile,saved}=ctx;
     if(current===EMPTY_SHA)throw Error("模型已清空。请先在深蓝 App 的「爱车」下载原版，或撤销上次清空。");
@@ -245,5 +313,5 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(await adapter.checksum(path)!==saved.checksum)
       throw Error('无法校验撤销结果；原备份仍保存在浏览器。');
   }
-  return {apply,restore,exportStock,inspect,saveToPhone,resetCache,undoReset};
+  return {apply,restore,exportStock,inspect,saveToPhone,resetCache,undoReset,listCandidates,readCandidateOutline};
 }
