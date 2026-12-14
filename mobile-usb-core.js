@@ -32,12 +32,12 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(!p||!STOCK_DIR.test(p.cache)||!validHash(p.sha256))throw Error('该车型未接入手机车衣。');
     return p;
   };
-  const savedFor=async(path,key,sha,current)=>{
+  const savedFor=async(path,key,sha,current,onProgress)=>{
     const local=await backups.get(key).catch(error=>{
       if(!adapter.readPortableBackup)throw error;
     });
     if(local?.known?.includes(current)&&await validateBundle(local.stock).catch(()=>null)===sha)return local;
-    const original=await adapter.readPortableBackup?.(path,sha,current,MAX_BYTES);
+    const original=await adapter.readPortableBackup?.(path,sha,current,MAX_BYTES,onProgress);
     if(original&&await validateBundle(original)===sha)return {stock:original,known:[current]};
     return null;
   };
@@ -107,7 +107,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     const key=deviceKey+':'+id+(cache===parent.cache?'':':'+cache)+':'+version;
     return {profile,path,key};
   };
-  const context=async id=>{
+  const context=async(id,onProgress)=>{
     const {profile,path,key}=await locate(id);
     const current=await adapter.checksum(path);
     if(!validHash(current))throw Error('未能校验手机里的缓存。');
@@ -121,7 +121,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
       return {...entry,path,current,saved:null};
     for(const entry of revisions){
       const sha=entry.profile.sha256;
-      const saved=await savedFor(path,entry.key,sha,current);
+      const saved=await savedFor(path,entry.key,sha,current,onProgress);
       if(saved)return {...entry,path,current,saved};
     }
     return {...revisions[0],path,current,saved:null};
@@ -134,11 +134,12 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(saved&&await validateBundle(saved.stock)!==profile.sha256)
       throw Error('原版备份校验失败，未改动手机。');
   }
-  async function apply(id,manifest,blob){
+  async function apply(id,manifest,blob,onProgress=()=>{}){
     const ctx=await context(id);
     const candidate=await prepareBundle(id,ctx.profile,manifest,blob);
     await authenticate(ctx);
-    const previous=await adapter.read(ctx.path,MAX_BYTES);
+    onProgress('backup');
+    const previous=await adapter.read(ctx.path,MAX_BYTES,onProgress,'cache-read');
     if(await validateBundle(previous)!==ctx.current)throw Error('备份期间缓存变动，未改动手机。');
     const saved=ctx.saved??{stock:previous,known:[]};
     if(await validateBundle(saved.stock)!==ctx.profile.sha256)throw Error('原版备份校验失败，未改动手机。');
@@ -146,16 +147,20 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(adapter.savePortableBackup){
       // Keep the verified original and register both prior and planned content hashes
       // before writing. Another browser can verify either after disconnect or rollback.
-      await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,saved.stock);
+      await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,saved.stock,onProgress);
       if(ctx.current!==candidate.checksum)
-        await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,candidate.checksum,saved.stock);
+        await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,candidate.checksum,saved.stock,onProgress);
       await backups.set(ctx.key,next).catch(()=>{}); // Secondary copy, not browser-bound.
     }else{
       await backups.set(ctx.key,next);
       if((await backups.get(ctx.key))?.known?.includes(candidate.checksum)!==true)
         throw Error('浏览器未保存原版备份，未改动手机。');
     }
-    if(ctx.current!==candidate.checksum)await adapter.replace(ctx.path,previous,ctx.current,candidate.blob,candidate.checksum);
+    if(ctx.current!==candidate.checksum){
+      onProgress('write');
+      await adapter.replace(ctx.path,previous,ctx.current,candidate.blob,candidate.checksum,onProgress);
+    }
+    onProgress('verify');
     if(await adapter.checksum(ctx.path)!==candidate.checksum)throw Error('写入后校验失败。请保留连接和网页，以便恢复。');
     return {checksum:candidate.checksum};
   }
@@ -169,10 +174,10 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(await adapter.checksum(ctx.path)!==ctx.profile.sha256)throw Error('恢复后校验失败。');
     return {unchanged:false};
   }
-  async function exportStock(id){
-    const ctx=await context(id);
+  async function exportStock(id,onProgress){
+    const ctx=await context(id,onProgress);
     await authenticate(ctx);
-    const stock=ctx.saved?.stock??await adapter.read(ctx.path,MAX_BYTES);
+    const stock=ctx.saved?.stock??await adapter.read(ctx.path,MAX_BYTES,onProgress,'stock-read');
     if(await validateBundle(stock)!==ctx.profile.sha256)throw Error('原版备份校验失败。');
     return stock;
   }

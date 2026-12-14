@@ -61,6 +61,57 @@ if(draft&&!activeDraft&&!bridgeError)bridgeError=draft.finishes?
   '这份车衣来自旧版，请回工作室重新准备，再连接手机替换。';
 if(activeDraft?.customPaint||activeDraft?.finishes)e('keep-paint').checked=false;
 let structure,overlayStructure,session,workflow,adapterModule,busy=false,worker,ready=false,delivery;
+const progressGroups=['读取原版','生成车衣','备份原版','写入车衣','校验结果'];
+const parts={
+  stock:[0,'定位并核验原版缓存或备份'], 'stock-read':[0,'从手机读取原版'],
+  'backup-read':[0,'从手机读取原版备份'],
+  structure:[1,'重建车型结构'], coverage:[1,'检查分区图案和底色'],
+  atlas:[1,'调节亮度、合成车衣和玻璃贴图'], mips:[1,'生成贴图清晰度层级'],
+  package:[1,'封装并计算车衣包校验值'],
+  backup:[2,'读取现有缓存并保存可恢复的原版'], 'cache-read':[2,'读取写入前的缓存'],
+  'backup-send':[2,'将原版备份传到手机'], 'backup-check':[2,'校验手机上的原版备份'],
+  write:[3,'准备写入新车衣'], 'stage-old':[3,'传输回退副本到手机暂存区'],
+  'stage-new':[3,'传输新车衣到手机暂存区'], 'stage-check':[3,'校验手机暂存文件'],
+  commit:[3,'将已验证的新文件写入 App 缓存'], verify:[4,'回读并核验手机缓存校验值']
+};
+let showingReplace=false;
+const formatBytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
+function replaceProgress(part,{done,total,unit,label}={}){
+  if(!showingReplace||!Object.hasOwn(parts,part))return;
+  const [stage,caption]=parts[part];
+  const box=e('replace-progress'), bar=e('replace-current');
+  const newPart=box.dataset.part!==part||box.dataset.state!=='running';
+  box.hidden=false;box.dataset.state='running';box.dataset.part=part;
+  e('replace-stage').textContent=progressGroups[stage];
+  e('replace-steps').textContent=(stage+1)+' / '+progressGroups.length;
+  e('replace-overall').value=stage;
+  e('replace-detail').textContent=caption+(label?'：'+label:'');
+  if(newPart)status(caption+'。请保持手机连接。');
+  if(Number.isFinite(total)&&total>0&&Number.isFinite(done)){
+    bar.max=total;bar.value=done;
+    const pct=done>=total?100:Math.floor(100*done/total);
+    e('replace-count').textContent=unit==='bytes'
+      ?formatBytes(done)+' / '+formatBytes(total)+' · '+pct+'%'
+      :done+' / '+total+(unit?' '+unit:'');
+  }else{
+    bar.removeAttribute('value');
+    e('replace-count').textContent=unit==='bytes'&&Number.isFinite(done)?'已传输 '+formatBytes(done):'';
+  }
+}
+function endReplace(ok){
+  if(!showingReplace)return;
+  showingReplace=false;
+  const box=e('replace-progress');box.dataset.state=ok?'done':'failed';
+  const bar=e('replace-current');
+  if(ok){
+    e('replace-overall').value=progressGroups.length;
+    e('replace-stage').textContent='替换完成';e('replace-steps').textContent='100%';
+    e('replace-detail').textContent='已通过写入后校验';e('replace-count').textContent='';bar.value=bar.max;
+  }else{
+    e('replace-steps').textContent='未完成';
+    if(!bar.hasAttribute('value'))bar.value=0;
+  }
+}
 const revisions=profile?[profile,...(profile.variants??[]).map(v=>({...profile,...v}))]:[];
 async function loadStructure(profile,overlay=false){
   const layouts=activeDraft.finishes?profile.finishLayouts:profile;
@@ -125,6 +176,7 @@ if(activeDraft){
   worker=new Worker('./mobile-local/worker.js',{type:'module'});
   worker.onmessage=({data})=>{
     if(data.ready){ready=true;refresh();return;}
+    if(data.progress){if(delivery)replaceProgress(data.progress.part,data.progress);return;}
     const receive=delivery;delivery=undefined;
     if(data.error)receive?.reject(Error(data.error));else receive?.resolve(data);
   };
@@ -182,7 +234,7 @@ const backups={get:key=>backupTransaction('readonly',s=>s.get(key)),
 async function run(action){
   if(busy)return;
   busy=true;refresh();
-  try{await action();}catch(error){status(error.message??'操作失败，请重试。');}
+  try{await action();}catch(error){endReplace(false);status(error.message??'操作失败，请重试。');}
   finally{busy=false;refresh();}
 }
 if(enabled){
@@ -228,7 +280,7 @@ const connectUsb=()=>run(async()=>{
     session=connected;
     connected.disconnected.then(()=>{
       if(session!==connected)return;
-      session=workflow=undefined;refresh();status('手机已断开。');
+      session=workflow=undefined;endReplace(false);refresh();status('手机已断开。');
     },()=>{});
     await inspectCache();
   }catch(error){await connected.close();throw error;}
@@ -248,21 +300,22 @@ e('apply').onclick=()=>run(async()=>{
   const activeWorkflow=workflow;
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');
-  status('正在校验原版缓存或手机或浏览器中的原版备份。');
-  const stock=await activeWorkflow.exportStock(model);
+  showingReplace=true;replaceProgress('stock');
+  const stock=await activeWorkflow.exportStock(model,replaceProgress);
   const hash=await digest(stock);
   const revision=revisions.findIndex(p=>p.sha256===hash);
   if(revision<0)throw Error('原版版本不匹配，未写入手机。');
   const selectedPlan=(overlay?overlayStructure:structure)?.[revision];
   if(!selectedPlan)throw Error('当前缓存版本不支持这组车衣设置，未写入手机。');
-  status('正在此电脑上生成车衣，请保持手机连接。');
+  replaceProgress('structure');
   const data=await new Promise((resolve,reject)=>{
     delivery={resolve,reject};
     worker.postMessage({kind:'stock-recipe',stock,keepPaint:!profile.keepMaterialSlots&&e('keep-paint').checked,recipe:selectedPlan,draft:activeDraft,profile:revisions[revision],brightness,paintBrightness});
   });
   if(workflow!==activeWorkflow)throw Error('生成期间手机已断开，未写入。请重新连接后重试。');
-  status('正在备份原版、写入车衣并校验。');
-  await activeWorkflow.apply(model,data.manifest,new Blob([data.bundle]));
+  replaceProgress('backup');
+  await activeWorkflow.apply(model,data.manifest,new Blob([data.bundle]),replaceProgress);
+  endReplace(true);
   status('缓存已写入并通过校验。请重新打开深蓝 App 查看。');
 });
 e('reset-cache').onclick=()=>run(async()=>{

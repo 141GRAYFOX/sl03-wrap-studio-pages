@@ -9,7 +9,7 @@ export async function sha256(data){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 const int=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
-export async function packFromStock(stock,recipe,draft,profile,getPixels){
+export async function packFromStock(stock,recipe,draft,profile,getPixels,progress){
   const {manifest,layout,nodes,steps,bytes,engine,player,cornerCount}=recipe??{};
   if(recipe?.format!=='deepal-stock-structure-v1')throw Error('未识别的适配规则。');
   const modelId=draft?.modelId??'s7';
@@ -33,6 +33,9 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels){
   const result=new Uint8Array(bytes);let p=0, seen=false;
   const projection=extendProjection(draft.projection,cornerCount,recipe.projected);
   const structuralWrite=createStructuralWriter(original.data,result,projection,projection.length/2);
+  let step=0;
+  const period=Math.max(1,Math.ceil(steps.length/24));
+  progress?.('structure',{done:0,total:steps.length,unit:'条'});
   for(const op of steps){
     if(!Array.isArray(op))throw Error('适配数据异常。');
     if(op[0]==='copy'){
@@ -44,6 +47,7 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels){
       if(seen||p!==atlasStart||op[1]!==manifest.imageBytes||!int(op[1],bytes-p))throw Error('适配配置的贴图占位异常。');
       seen=true;p+=op[1];
     }else p+=structuralWrite(op,p);
+    if((++step%period===0||step===steps.length))progress?.('structure',{done:step,total:steps.length,unit:'条'});
   }
   if(p!==bytes||!seen||await sha256(result)!==skeletonSha256)throw Error('重建的模板校验失败，未改动手机。');
   // Only authenticated plans supply byte offsets. Designs select named values.
@@ -63,9 +67,14 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels){
   }
   const pixels=await getPixels();
   const rgba=pixels.rgba??pixels;
-  const bitmap=rgbaMipChain(rgba,4096,4096,7,recipe.factoryOverlay===true||draft.glassFilm?{transparentTile:1024}:undefined);
+  progress?.('mips',{done:0,total:7,unit:'级'});
+  const bitmap=rgbaMipChain(rgba,4096,4096,7,{
+    transparentTile:recipe.factoryOverlay===true||draft.glassFilm?1024:undefined,
+    onLevel:(done,total)=>progress?.('mips',{done,total,unit:'级'})
+  });
   if(bitmap.length!==manifest.imageBytes)throw Error('贴图大小与原版适配不符。');
   result.set(bitmap,atlasStart);
+  progress?.('package');
   const output=pixels.mask?preservePaint(result,nodes,original.data,draft.glassFilm?modelId+'Glass':profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
   const bundle=writeBundle({player,engine,...output});
   return {bundle,manifest:{format:'deepal-wrap-bundle-v1',modelId,stockSha256:stockHash,bundleSha256:await sha256(bundle)}};

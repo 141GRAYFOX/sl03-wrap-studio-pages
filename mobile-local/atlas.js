@@ -17,7 +17,7 @@ function padClearInk(out,offset,w,h,tile){
   }
 }
 
-export function rgbaMipChain(rgba,width,height,levels,{transparentTile}={}){
+export function rgbaMipChain(rgba,width,height,levels,{transparentTile,onLevel}={}){
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>4096||height>4096||
       !Number.isInteger(levels)||levels<1||levels>13||rgba.length!==width*height*4)throw Error('贴图尺寸有误');
   if(transparentTile!==undefined&&(!Number.isInteger(transparentTile)||transparentTile<1||
@@ -30,6 +30,7 @@ export function rgbaMipChain(rgba,width,height,levels,{transparentTile}={}){
     for(let row=0;row<h;row++)out.set(pixels.subarray(row*w*4,(row+1)*w*4),start+(h-1-row)*w*4);
     if(transparentTile)padClearInk(out,start,w,h,Math.max(1,transparentTile>>l));
     start+=w*h*4;
+    onLevel?.(l+1,levels);
     if(l===levels-1)break;
     const nw=Math.max(1,w>>1),nh=Math.max(1,h>>1),next=new Uint8Array(nw*nh*4);
     for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){

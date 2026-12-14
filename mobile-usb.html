@@ -9,7 +9,7 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T02:42:35Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 10:42:35</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T04:21:55Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 12:21:55</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
@@ -44,10 +44,16 @@
     </div>
     <details>
       <summary>调整亮度（可选）</summary>
-      <label>图案亮度 (%)<input type="number" id="offline-film" value="40" min="5" max="250"></label>
+      <label>图案亮度 (%)<input type="number" id="offline-film" value="70" min="5" max="250"></label>
       <label id="paint-row">S7 车衣底色亮度 (%)<input type="number" id="offline-paint" value="40" min="5" max="250"></label>
     </details>
     <div class="buttons"><button id="apply" type="button" class="primary" disabled>备份并替换 App 车衣</button></div>
+    <div id="replace-progress" class="replace-progress" hidden>
+      <div class="replace-progress-row"><strong id="replace-stage"></strong><span id="replace-steps"></span></div>
+      <progress id="replace-overall" max="5" value="0" aria-label="已完成替换阶段"></progress>
+      <div class="replace-progress-row"><span id="replace-detail"></span><span id="replace-count"></span></div>
+      <progress id="replace-current" aria-labelledby="replace-detail"></progress>
+    </div>
   </div>
   <p id="status" role="status" aria-live="polite"></p>
   <details id="recovery">

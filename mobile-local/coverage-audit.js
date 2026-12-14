@@ -1,7 +1,7 @@
 // Blue in the coverage mask records the artwork's own region. Red remains
 // final film opacity. Side bleed cannot satisfy an independent bumper check.
 export const COVERAGE_VERSION=1;
-export function requireRegionCoverage(expected,pixels){
+export function requireRegionCoverage(expected,pixels,onCheck){
   if(!Array.isArray(expected)||expected.length>13||!(pixels instanceof Uint8Array||pixels instanceof Uint8ClampedArray)||pixels.length%4)
     throw Error('车衣分区校验数据无效，请回工作室重新生成。');
   const seen=new Set();
@@ -24,6 +24,11 @@ export function requireRegionCoverage(expected,pixels){
     if(mark&64)ink[5]=1;
     if(mark&128)tint[5]=1;
   }
-  const missing=expected.filter(r=>(r.artwork&&!ink[r.id])||(r.color&&!tint[r.id])).map(r=>r.label);
+  const missing=[];
+  let done=0;
+  for(const r of expected){
+    if((r.artwork&&!ink[r.id])||(r.color&&!tint[r.id]))missing.push(r.label);
+    else onCheck?.(++done,expected.length,r.label);
+  }
   if(missing.length)throw Error('未写入手机：「'+missing.join('、')+'」没有有效贴图覆盖。请回工作室检查图层位置、缩放或透明区域。');
 }
