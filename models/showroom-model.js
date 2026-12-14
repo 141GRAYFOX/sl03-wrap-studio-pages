@@ -93,7 +93,7 @@ export function showroomModel({label,key,bodyColor,files,assemble,beltline,roofH
     classify:(...args)=>classify(...args,{beltline,roofHeight,lightBar,hasSeparateHood,sideToHatch,spareCover})
   };
   const regions=sl03.regions.slice();
-  if(key!=='sl03-app')regions[2]={...regions[2],projection:null};
+  if(key!=='sl03-app'&&key!=='s07')regions[2]={...regions[2],projection:null};
   if(mergeRearWingGlass)regions[6]={...regions[6],label:'后挡玻璃与尾翼',defaultHideRearGlass:false};
   if(spoiler)regions.push({key:"spoiler",label:"尾翼",defaultMode:"planar"});
   if(spareCover){

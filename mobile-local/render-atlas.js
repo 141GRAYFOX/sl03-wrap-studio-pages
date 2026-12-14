@@ -3,20 +3,7 @@ import {wrapMaterialPatch,FRONT_SIDE_GLASS,sideRearTurnFor} from '../models/sl03
 
 import {requireRegionCoverage} from './coverage-audit.js';
 
-// Sample in the editor projection, but always write into the native recipe's UV chart.
-// SL03 keeps the original curved bumper tile even for a planar editor layer.
-const fixedBumper=(modelId,id)=>modelId==='sl03-app'&&id===2;
-const mirrorTile=id=>id===8||id===9;
-export function mobileAtlasLayout(uniforms,modelId,surfaces,fixedSides){
-  const round=n=>Math.round(n*1e6)/1e6;
-  return modelId+'-opaque-v1:'+JSON.stringify(uniforms.wrapBounds.value.map((v,i)=>{
-    const curved=mirrorTile(i)?modelId==="sl03-app":fixedBumper(modelId,i)||(fixedSides&&i<2)||uniforms.wrapOptions.value[i].x>.5;
-    const side=i<2&&curved&&surfaces?.regions[i].curved;
-    const box=mirrorTile(i)||fixedBumper(modelId,i)||(i>=3&&uniforms.wrapOptions.value[i].x<0)?surfaces?.regions[i]?.[curved?"curved":"planar"]:side&&(side.atlasBounds||(fixedSides&&side));
-    const values=box?[box.min.x,box.min.y,box.size.x,box.size.y]:[v.x,v.y,v.z,v.w];
-    return [curved,...values.map(round)];
-  }));
-}
+import {fixedBumper,mirrorTile,mobileAtlasLayout} from './native-atlas-layout.js';
 
 export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{modelId,profile,paintHex,buildMapping=false,fixedOpaque=false,captureProjection=false,glassFilm=false,expectedCoverage=null}){
     const TILE=1024,N=4,SIZE=TILE*N,padding=10;
