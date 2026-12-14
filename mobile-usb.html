@@ -9,7 +9,7 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T14:44:40Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 22:44:40</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T15:25:02Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 23:25:02</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
@@ -29,6 +29,18 @@
       <option value="sl03_2025">纯电版</option>
     </select>
   </label>
+  <div id="s07-target-row" class="flow" hidden>
+    <label for="s07-target">替换目标（当前设计：S07）</label>
+    <select id="s07-target" autocomplete="off" aria-describedby="s07-target-note">
+      <option value="s07" selected>替换手机里的 S07（默认）</option>
+      <option value="s7">替换手机里的 S7（实验）</option>
+    </select>
+    <div id="s07-donor-row" hidden>
+      <p id="s07-target-note" class="hint">仅替换 S7 的 App 外观并备份 S7，不改手机里的 S07。需要已适配的 S7 原版缓存，以及 S07 原版作为模型来源。勾选保留原厂车漆时，保留的是 S07 模型的车漆。</p>
+      <label for="s07-donor">本地 S07 原版备份（手机上没有 S07 原版时使用）</label>
+      <input type="file" id="s07-donor" accept=".bundle,application/octet-stream">
+    </div>
+  </div>
   <div class="buttons"><button id="connect" type="button" disabled>连接安卓手机</button><button id="disconnect" type="button" disabled>断开连接</button></div>
   <section id="usb-busy" aria-label="USB 接口占用排查" hidden>
     <p class="hint">请在任务管理器的「详细信息」中结束名为 adb（adb.exe）的进程，再重试连接。</p>

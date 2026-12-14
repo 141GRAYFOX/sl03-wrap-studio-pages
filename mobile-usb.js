@@ -1,4 +1,5 @@
 import {projectionHash} from './mobile-local/projection-hash.js';
+import {S07_DONOR_SHA,S7_TARGET_SHA} from './mobile-local/s07-on-s7.js';
 import {models} from './models/catalog.js';
 import {createWorkflow,digest} from './mobile-usb-core.js';
 import {readMobile} from './mobile-storage.js';
@@ -65,6 +66,15 @@ const draft=bridgeId
 if(bridgeId&&!draft&&!bridgeError)bridgeError='未能准备车衣。请返回工作室重试。';
 const activeDraft=draft?.modelId===model&&draft.layout?.startsWith(profile.localLayout+':')
   &&draft.projection instanceof Float32Array&&draft.coverageVersion===COVERAGE_VERSION&&!draft.finishes?draft:null;
+const targetControl=e('s07-target');
+const crossAvailable=Boolean(targetControl&&model==='s07'&&activeDraft);
+if(targetControl)targetControl.value='s07';
+window.addEventListener('pageshow',event=>{if(event.persisted&&crossAvailable&&!busy){
+  e('s07-target').value='s07';refresh();if(workflow)run(inspectCache);
+}});
+const crossTarget=()=>crossAvailable&&targetControl.value==='s7';
+const selectedTarget=()=>crossTarget()?'s7':e('model').value;
+const crossLabel=()=>crossTarget()?'手机里的 S7':e('model').selectedOptions[0]?.textContent??'所选车型';
 if(draft&&!activeDraft&&!bridgeError)bridgeError=draft.finishes?
   '这份草稿使用 SL03 的旧分区质感打包，请回工作室重新准备，以免机盖或前杠丢图。':
   '这份车衣来自旧版，请回工作室重新准备，再连接手机替换。';
@@ -201,6 +211,12 @@ if(activeDraft){
 function refresh(){
   e('sl03-power-row').hidden=e('model').value!=='sl03-app';
   e('sl03-power').disabled=busy;
+  if(targetControl){
+    e('s07-target-row').hidden=!crossAvailable;
+    targetControl.disabled=busy;
+    e('s07-donor-row').hidden=!crossTarget();
+    e('s07-donor').disabled=busy||!crossTarget();
+  }
   const selected=e('model').value;
   e('back').href=selected==='sl03-app'?(bridgeId?'./?model=sl03&year=2022':'./?model=sl03&year=2023'):selected?'./?model='+encodeURIComponent(selected):'./';
   e('model').disabled=busy||Boolean(session)||Boolean(activeDraft)||!selected;
@@ -216,6 +232,7 @@ function refresh(){
     Boolean(profile?.factoryOverlayStructureSha256&&e('keep-paint').checked&&!overlayStructure);
 }
 e('model').onchange=refresh;
+if(targetControl)targetControl.onchange=()=>{refresh();if(workflow)run(inspectCache);};
 e('sl03-power').onchange=()=>{if(workflow)run(inspectCache);};
 e('keep-paint').onchange=refresh;
 
@@ -243,7 +260,7 @@ const backups={get:key=>backupTransaction('readonly',s=>s.get(key)),
   set:(key,value)=>backupTransaction('readwrite',s=>s.put(value,key))};
 async function run(action,operation){
   if(busy)return;
-  if(operation)diagnostics.begin(operation,{model:e('model').value,power:e('sl03-power').value,keepPaint:e('keep-paint').checked});
+  if(operation)diagnostics.begin(operation,{model:selectedTarget(),power:e('sl03-power').value,keepPaint:e('keep-paint').checked});
   busy=true;refresh();
   try{await action();if(operation)diagnostics.finish('ok');}catch(error){if(operation)diagnostics.finish('error',error);endReplace(false);status(error.message??'操作失败，请重试。');}
   finally{busy=false;refresh();}
@@ -255,7 +272,7 @@ if(enabled){
 refresh();
 async function inspectCache(){
   try{
-    const state=await workflow.inspect(e('model').value);
+    const state=await workflow.inspect(selectedTarget());
     if(state==='previous'){
       status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
     }else if(state==='empty'){
@@ -263,7 +280,8 @@ async function inspectCache(){
       status('模型已清空。请重开深蓝 App 到「爱车」下载原版，或撤销上次清空。');
     }else if(state==='unrecognized'){
       e('recovery').open=true;
-      status('未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
+      status(crossTarget()?'未识别 S7 缓存，不能用 S07 外观替换。未改动手机。':
+        '未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
     }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
   }catch(error){status(error.message??'未识别车型缓存。');}
 }
@@ -308,12 +326,23 @@ e('apply').onclick=()=>run(async()=>{
   if(!workflow||!activeDraft||!ready||!structure)return;
   const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
   if(![brightness,paintBrightness].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('亮度请输入 5%–250% 的整数。');
-  if(!confirm('确认替换所选车型的车衣？同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
+  const targetId=selectedTarget(),cross=crossTarget();
+  if(!confirm((cross?'确认把手机里的 S7 外观换成 S07？S07 缓存不写入。':'确认替换所选车型的车衣？')+'\n\n同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');
   showingReplace=true;replaceProgress('stock');
-  const stock=await activeWorkflow.exportStock(model,replaceProgress);
+  let target,stock;
+  if(cross){
+    const targetStock=await activeWorkflow.exportStock(targetId,replaceProgress);
+    if(await digest(targetStock)!==S7_TARGET_SHA)throw Error('当前 S7 缓存版本尚不支持 S07 外观替换，未写入手机。');
+    target={modelId:targetId,stockSha256:S7_TARGET_SHA};
+    stock=e('s07-donor').files[0]??await activeWorkflow.exportStock('s07',replaceProgress).catch(()=>{
+      throw Error('未能读取手机上的 S07 原版。可选择本地 S07 原版备份后再试，未写入手机。');
+    });
+    if(stock.size>48*1024*1024||await digest(stock)!==S07_DONOR_SHA)
+      throw Error('所选 S07 原版版本尚未适配，未写入手机。');
+  }else stock=await activeWorkflow.exportStock(model,replaceProgress);
   const hash=await digest(stock);
   const revision=revisions.findIndex(p=>p.sha256===hash);
   if(revision<0)throw Error('原版版本不匹配，未写入手机。');
@@ -322,18 +351,18 @@ e('apply').onclick=()=>run(async()=>{
   replaceProgress('structure');
   const data=await new Promise((resolve,reject)=>{
     delivery={resolve,reject};
-    worker.postMessage({kind:'stock-recipe',stock,keepPaint:!profile.keepMaterialSlots&&e('keep-paint').checked,recipe:selectedPlan,draft:activeDraft,profile:revisions[revision],brightness,paintBrightness});
+    worker.postMessage({kind:'stock-recipe',stock,keepPaint:!profile.keepMaterialSlots&&e('keep-paint').checked,recipe:selectedPlan,draft:activeDraft,profile:revisions[revision],brightness,paintBrightness,target});
   });
   if(workflow!==activeWorkflow)throw Error('生成期间手机已断开，未写入。请重新连接后重试。');
   replaceProgress('backup');
-  await activeWorkflow.apply(model,data.manifest,new Blob([data.bundle]),replaceProgress);
+  await activeWorkflow.apply(targetId,data.manifest,new Blob([data.bundle]),replaceProgress);
   endReplace(true);
-  status('缓存已写入并通过校验。请重新打开深蓝 App 查看。');
+  status(cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。');
 },'replace');
 e('reset-cache').onclick=()=>run(async()=>{
   if(!workflow||!session?.resetCache)return;
-  const id=e('model').value;
-  const label=e('model').selectedOptions[0]?.textContent??'当前车型';
+  const id=selectedTarget();
+  const label=crossLabel();
   if(!confirm('先备份「'+label+'」的当前模型，再清空该文件的内容？不删文件，不影响其它车型。App 会关闭，请重新打开「爱车」下载原版；下载失败可从本浏览器撤销。'))return;
   status('正在保存并校验当前模型的备份，然后清空模型内容。');
   const result=await workflow.resetCache(id);
@@ -342,23 +371,23 @@ e('reset-cache').onclick=()=>run(async()=>{
 });
 e('undo-reset').onclick=()=>run(async()=>{
   if(!workflow||!confirm('把本浏览器保存的旧模型恢复到当前空缓存？若 App 已重新下载，网页不会覆盖。'))return;
-  await workflow.undoReset(e('model').value);
+  await workflow.undoReset(selectedTarget());
   status('已恢复清空前的模型并校验通过。请重开深蓝 App。');
 });
 e('restore').onclick=()=>run(async()=>{
-  if(!workflow||!confirm('恢复所选车型的原版缓存？写入时会关闭深蓝 App。'))return;
+  if(!workflow||!confirm('恢复「'+crossLabel()+'」的原版缓存？写入时会关闭深蓝 App。'))return;
   status('正在校验并恢复原版。');
-  const result=await workflow.restore(e('model').value);
+  const result=await workflow.restore(selectedTarget());
   status(result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。');
 });
 e('save-phone-backup').onclick=()=>run(async()=>{
   if(!workflow)return;
   status('正在校验并保存原版备份，不改动车衣。');
-  await workflow.saveToPhone(e('model').value,replaceProgress);
+  await workflow.saveToPhone(selectedTarget(),replaceProgress);
   status('原版备份已保存到手机。可以断开，并在正式站或其他浏览器继续。');
 },'backup-to-phone');
 e('export').onclick=()=>run(async()=>{
-  const id=e('model').value;
+  const id=selectedTarget();
   const blob=await workflow.exportStock(id,replaceProgress);
   const href=URL.createObjectURL(blob);
   const link=document.createElement('a');link.href=href;link.download=id+'-original.bundle';link.click();

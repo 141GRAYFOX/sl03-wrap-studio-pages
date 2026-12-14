@@ -1,6 +1,7 @@
 import {projectionHash} from './projection-hash.js';
 import {preservePaint} from './preserve-paint.js';
 import {readBundle,writeBundle} from './unityfs.js';
+import {retargetS07ToS7} from './s07-on-s7.js';
 import {rgbaMipChain} from './atlas.js';
 import {createStructuralWriter,extendProjection} from './structure.js';
 
@@ -9,7 +10,7 @@ export async function sha256(data){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 const int=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
-export async function packFromStock(stock,recipe,draft,profile,getPixels,progress){
+export async function packFromStock(stock,recipe,draft,profile,getPixels,progress,target){
   const {manifest,layout,nodes,steps,bytes,engine,player,cornerCount}=recipe??{};
   if(recipe?.format!=='deepal-stock-structure-v1')throw Error('未识别的适配规则。');
   const modelId=draft?.modelId??'s7';
@@ -76,6 +77,13 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
   result.set(bitmap,atlasStart);
   progress?.('package');
   const output=pixels.mask?preservePaint(result,nodes,original.data,draft.glassFilm?modelId+'Glass':profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
+  if(target){
+    if(modelId!=='s07'||target.modelId!=='s7')throw Error('不支持所选的跨车型替换。');
+    await retargetS07ToS7(output,stockHash,target.stockSha256);
+  }
   const bundle=writeBundle({player,engine,...output});
-  return {bundle,manifest:{format:'deepal-wrap-bundle-v1',modelId,stockSha256:stockHash,bundleSha256:await sha256(bundle)}};
+  const resultManifest={format:'deepal-wrap-bundle-v1',modelId:target?.modelId??modelId,
+    stockSha256:target?.stockSha256??stockHash,bundleSha256:await sha256(bundle)};
+  if(target)Object.assign(resultManifest,{visualModelId:modelId,experimental:true});
+  return {bundle,manifest:resultManifest};
 }
