@@ -147,9 +147,14 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(adapter.savePortableBackup){
       // Keep the verified original and register both prior and planned content hashes
       // before writing. Another browser can verify either after disconnect or rollback.
-      await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,saved.stock,onProgress);
-      if(ctx.current!==candidate.checksum)
-        await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,candidate.checksum,saved.stock,onProgress);
+      const savePortable=async(current,backupPass)=>{
+        onProgress('backup-record-begin',{backupPass,total:saved.stock.size,unit:'bytes'});
+        await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,current,saved.stock,
+          (part,details)=>onProgress(part,{...details,backupPass}));
+        onProgress('backup-record-end',{backupPass});
+      };
+      await savePortable(ctx.current,1);
+      if(ctx.current!==candidate.checksum)await savePortable(candidate.checksum,2);
       await backups.set(ctx.key,next).catch(()=>{}); // Secondary copy, not browser-bound.
     }else{
       await backups.set(ctx.key,next);
@@ -188,14 +193,18 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     await authenticate(ctx);
     return ctx.current===ctx.profile.sha256?'stock':'previous';
   }
-  async function saveToPhone(id){
-    const ctx=await context(id);
+  async function saveToPhone(id,onProgress=()=>{}){
+    onProgress('stock');
+    const ctx=await context(id,onProgress);
     await authenticate(ctx);
-    const stock=ctx.saved?.stock??await adapter.read(ctx.path,MAX_BYTES);
+    const stock=ctx.saved?.stock??await adapter.read(ctx.path,MAX_BYTES,onProgress,'stock-read');
     if(await validateBundle(stock)!==ctx.profile.sha256||await adapter.checksum(ctx.path)!==ctx.current)
       throw Error('备份时缓存发生变化，未改动车衣。');
     if(!adapter.savePortableBackup)throw Error('当前连接不支持将备份存到手机。');
-    await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,stock);
+    onProgress('backup-record-begin',{backupPass:1,total:stock.size,unit:'bytes'});
+    await adapter.savePortableBackup(ctx.path,ctx.profile.sha256,ctx.current,stock,
+      (part,details)=>onProgress(part,{...details,backupPass:1}));
+    onProgress('backup-record-end',{backupPass:1});
   }
   async function resetCache(id){
     if(!adapter.resetCache)throw Error('此 USB 连接不支持清空车型缓存。');

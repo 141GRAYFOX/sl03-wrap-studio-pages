@@ -5,7 +5,16 @@ import {readMobile} from './mobile-storage.js';
 import {isHandoffId} from './sl03-app-handoff.js';
 import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 
+import {createUsbDiagnostics} from './mobile-usb-diagnostics.js';
 const e=id=>document.getElementById(id);
+const diagnostics=createUsbDiagnostics({version:document.querySelector('[data-release-stamp]')?.dateTime});
+e('download-usb-diagnostics').onclick=()=>{
+  const data=JSON.stringify(diagnostics.exportReport(),null,2)+'\n';
+  const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='deepal-usb-diagnostic-'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.json';
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
 const status=message=>{e('status').textContent=message;};
 const enabled=window.top===window&&isSecureContext&&Boolean(navigator.usb)&&Boolean(crypto.subtle);
 const profiles=await fetch('./models/mobile-profiles.json').then(r=>{
@@ -76,7 +85,8 @@ const parts={
 };
 let showingReplace=false;
 const formatBytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
-function replaceProgress(part,{done,total,unit,label}={}){
+function replaceProgress(part,{done,total,unit,label,backupPass}={}){
+  diagnostics.progress(part,{done,total,unit,backupPass});
   if(!showingReplace||!Object.hasOwn(parts,part))return;
   const [stage,caption]=parts[part];
   const box=e('replace-progress'), bar=e('replace-current');
@@ -231,10 +241,11 @@ async function backupTransaction(mode,operation){
 }
 const backups={get:key=>backupTransaction('readonly',s=>s.get(key)),
   set:(key,value)=>backupTransaction('readwrite',s=>s.put(value,key))};
-async function run(action){
+async function run(action,operation){
   if(busy)return;
+  if(operation)diagnostics.begin(operation,{model:e('model').value,power:e('sl03-power').value,keepPaint:e('keep-paint').checked});
   busy=true;refresh();
-  try{await action();}catch(error){endReplace(false);status(error.message??'操作失败，请重试。');}
+  try{await action();if(operation)diagnostics.finish('ok');}catch(error){if(operation)diagnostics.finish('error',error);endReplace(false);status(error.message??'操作失败，请重试。');}
   finally{busy=false;refresh();}
 }
 if(enabled){
@@ -268,6 +279,7 @@ const connectUsb=()=>run(async()=>{
     const held=isUsbBusy(error);
     e('usb-busy').hidden=!held;
     if(!held)throw error;
+    diagnostics.finish('error',error);
     status('USB 调试接口可能被占用。请释放后重新连接，未改动手机。');
     return;
   }
@@ -280,18 +292,18 @@ const connectUsb=()=>run(async()=>{
     session=connected;
     connected.disconnected.then(()=>{
       if(session!==connected)return;
-      session=workflow=undefined;endReplace(false);refresh();status('手机已断开。');
+      diagnostics.usbDisconnected();session=workflow=undefined;endReplace(false);refresh();status('手机已断开。');
     },()=>{});
     await inspectCache();
   }catch(error){await connected.close();throw error;}
-});
+},'connect');
 e('connect').onclick=e('retry-usb').onclick=connectUsb;
 e('disconnect').onclick=()=>run(async()=>{
   const connected=session;
   session=workflow=undefined;
   await connected.close();
   status('已断开。');
-});
+},'disconnect');
 e('apply').onclick=()=>run(async()=>{
   if(!workflow||!activeDraft||!ready||!structure)return;
   const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
@@ -317,7 +329,7 @@ e('apply').onclick=()=>run(async()=>{
   await activeWorkflow.apply(model,data.manifest,new Blob([data.bundle]),replaceProgress);
   endReplace(true);
   status('缓存已写入并通过校验。请重新打开深蓝 App 查看。');
-});
+},'replace');
 e('reset-cache').onclick=()=>run(async()=>{
   if(!workflow||!session?.resetCache)return;
   const id=e('model').value;
@@ -342,14 +354,14 @@ e('restore').onclick=()=>run(async()=>{
 e('save-phone-backup').onclick=()=>run(async()=>{
   if(!workflow)return;
   status('正在校验并保存原版备份，不改动车衣。');
-  await workflow.saveToPhone(e('model').value);
+  await workflow.saveToPhone(e('model').value,replaceProgress);
   status('原版备份已保存到手机。可以断开，并在正式站或其他浏览器继续。');
-});
+},'backup-to-phone');
 e('export').onclick=()=>run(async()=>{
   const id=e('model').value;
-  const blob=await workflow.exportStock(id);
+  const blob=await workflow.exportStock(id,replaceProgress);
   const href=URL.createObjectURL(blob);
   const link=document.createElement('a');link.href=href;link.download=id+'-original.bundle';link.click();
   setTimeout(()=>URL.revokeObjectURL(href),30000);
   status('原版备份已校验并开始下载。');
-});
+},'download-stock');

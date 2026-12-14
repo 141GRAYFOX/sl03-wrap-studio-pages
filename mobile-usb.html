@@ -9,11 +9,12 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T04:21:55Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 12:21:55</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T07:50:42Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 15:50:42</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
     <p class="hint">请用电脑 Chrome 或 Edge，通过 USB 连接手机并同意 USB 调试。先在深蓝 App 的「爱车」页打开对应车型。</p>
+    <p class="hint" id="usb-cable-note">建议优先使用电脑直连的 USB 3.0 接口，或使用支持数据传输的 USB-C 对 USB-C（C-to-C）数据线。USB 2.0 也可使用；如果传输停住，优先换线或换接口，避免使用集线器和仅充电线。</p>
     <p id="compatibility" class="hint"></p>
   </div>
   <label>车型 <select id="model" disabled></select></label>
@@ -61,6 +62,11 @@
     <p class="hint">新替换的原版备份随手机保存，换浏览器或电脑也可继续换图。旧版写入的车衣可在原页面点「将已有备份存到手机」，不用恢复车衣。</p>
     <p class="hint">可先把当前车型的模型备份到本浏览器，再清空这个文件的内容，让 App 到「爱车」重下原版。不删文件、不清 App 数据。下载失败且模型仍为空时，可点「撤销上次清空」。</p>
     <div class="buttons"><button id="reset-cache" type="button" disabled>备份并清空缓存，重下原版</button><button id="undo-reset" type="button" disabled>撤销上次清空</button><button id="restore" type="button" disabled>恢复该车型原版</button><button id="export" type="button" disabled>下载原版备份</button><button id="save-phone-backup" type="button" disabled>将已有备份存到手机</button></div>
+  </details>
+  <details id="usb-diagnostics">
+    <summary>诊断日志</summary>
+    <p class="hint">卡住时也可以导出。日志仅保留本次网页的步骤、传输进度和错误类别，不含设计、模型文件或设备序列号，也不会自动上传。</p>
+    <div class="buttons"><button id="download-usb-diagnostics" type="button">导出诊断日志</button></div>
   </details>
   <p class="hint">写入时会关闭深蓝 App。完成后请重新打开 App。操作期间请勿拔线或关闭网页。</p>
 </section>
