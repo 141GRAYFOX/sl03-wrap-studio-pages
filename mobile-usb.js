@@ -308,7 +308,7 @@ e('apply').onclick=()=>run(async()=>{
   if(!workflow||!activeDraft||!ready||!structure)return;
   const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
   if(![brightness,paintBrightness].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('亮度请输入 5%–250% 的整数。');
-  if(!confirm('确认替换所选车型的车衣？原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
+  if(!confirm('确认替换所选车型的车衣？同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');

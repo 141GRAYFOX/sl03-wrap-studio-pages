@@ -9,7 +9,7 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T07:50:42Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 15:50:42</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-14T08:24:33Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-14 16:24:33</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
@@ -17,6 +17,10 @@
     <p class="hint" id="usb-cable-note">建议优先使用电脑直连的 USB 3.0 接口，或使用支持数据传输的 USB-C 对 USB-C（C-to-C）数据线。USB 2.0 也可使用；如果传输停住，优先换线或换接口，避免使用集线器和仅充电线。</p>
     <p id="compatibility" class="hint"></p>
   </div>
+  <aside class="shared-cache-note" role="note" aria-labelledby="shared-cache-title">
+    <strong id="shared-cache-title">按模型缓存替换，不按单辆车</strong>
+    <p id="shared-cache-scope">同一台手机上，如果多辆车共用同一份模型缓存，替换后都会显示同一套车衣，不能只换其中一辆。使用不同模型缓存的车辆不受本次替换影响。</p>
+  </aside>
   <label>车型 <select id="model" disabled></select></label>
   <label id="sl03-power-row" hidden>SL03 动力版本
     <select id="sl03-power">
@@ -48,7 +52,7 @@
       <label>图案亮度 (%)<input type="number" id="offline-film" value="70" min="5" max="250"></label>
       <label id="paint-row">S7 车衣底色亮度 (%)<input type="number" id="offline-paint" value="40" min="5" max="250"></label>
     </details>
-    <div class="buttons"><button id="apply" type="button" class="primary" disabled>备份并替换 App 车衣</button></div>
+    <div class="buttons"><button id="apply" type="button" class="primary" aria-describedby="shared-cache-scope" disabled>备份并替换 App 车衣</button></div>
     <div id="replace-progress" class="replace-progress" hidden>
       <div class="replace-progress-row"><strong id="replace-stage"></strong><span id="replace-steps"></span></div>
       <progress id="replace-overall" max="5" value="0" aria-label="已完成替换阶段"></progress>

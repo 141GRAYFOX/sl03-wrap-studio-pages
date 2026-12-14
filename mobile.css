@@ -56,3 +56,15 @@ header .release-stamp{display:block;margin-top:4px;color:#a9bdd4;font-size:12px;
 .replace-progress[data-state="failed"] #replace-steps{color:#ffd0bd}
 .replace-progress[data-state="done"]{border-color:#81ba9e}
 .replace-progress[data-state="done"] #replace-steps{color:#b4e8cb}
+.shared-cache-note{
+  padding:.8rem 1rem;
+  border:1px solid #91652f;
+  border-inline-start:4px solid #e5b96c;
+  border-radius:.5rem;
+  background:#28241f;
+  color:#fff2d7;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.shared-cache-note strong{display:block;color:#ffd88f}
+.shared-cache-note p{margin:.3rem 0 0}
