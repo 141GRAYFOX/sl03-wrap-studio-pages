@@ -28,7 +28,7 @@ export async function prepareBundle(modelId,profile,manifest,blob){
 
 export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=()=>null}){
   const profileFor=(id)=>{
-    const p=Object.hasOwn(profiles,id)&&profiles[id];
+    const p=Object.prototype.hasOwnProperty.call(profiles,id)&&profiles[id];
     if(!p||!STOCK_DIR.test(p.cache)||!validHash(p.sha256))throw Error('该车型未接入手机车衣。');
     return p;
   };

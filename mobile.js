@@ -16,7 +16,7 @@ const profiles=await fetch('./models/mobile-profiles.json').then(r=>{
   if(!r.ok)throw Error('无法加载手机替换车型。');
   return r.json();
 }).catch(error=>{get('status').textContent=error.message;return {};});
-for(const entry of models)if(Object.hasOwn(profiles,entry.id))get('editors').append(link(entry,entry.name));
+for(const entry of models)if(Object.prototype.hasOwnProperty.call(profiles,entry.id))get('editors').append(link(entry,entry.name));
 try{
   const list=await readMobile('vehicles')??[];
   for(const {modelId,name,id} of list){

@@ -21,10 +21,10 @@ const profiles=await fetch('./models/mobile-profiles.json').then(r=>{
   if(!r.ok)throw Error('车型配置加载失败。');
   return r.json();
 }).catch(error=>{status(error.message);return {};});
-for(const {id,name} of models)if(Object.hasOwn(profiles,id))e('model').add(new Option(id==='sl03-app'?'深蓝 SL03':name,id));
+for(const {id,name} of models)if(Object.prototype.hasOwnProperty.call(profiles,id))e('model').add(new Option(id==='sl03-app'?'深蓝 SL03':name,id));
 const params=new URL(location.href).searchParams;
 const model=params.get('model');
-if(Object.hasOwn(profiles,model))e('model').value=model;
+if(Object.prototype.hasOwnProperty.call(profiles,model))e('model').value=model;
 const profile=profiles[model];
 const bridgeId=model==='sl03-app'&&isHandoffId(params.get('fromSl03'))?params.get('fromSl03'):null;
 let bridgeError='';
@@ -87,7 +87,7 @@ let showingReplace=false;
 const formatBytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
 function replaceProgress(part,{done,total,unit,label,backupPass}={}){
   diagnostics.progress(part,{done,total,unit,backupPass});
-  if(!showingReplace||!Object.hasOwn(parts,part))return;
+  if(!showingReplace||!Object.prototype.hasOwnProperty.call(parts,part))return;
   const [stage,caption]=parts[part];
   const box=e('replace-progress'), bar=e('replace-current');
   const newPart=box.dataset.part!==part||box.dataset.state!=='running';

@@ -733,11 +733,11 @@ async function restoreDesign(data) {
   syncing=true;
   try {
     const restored = await Promise.all(regions.map(async ({key,projection,defaultMode,glass},id) => {
-      if(!Object.hasOwn(sections,key))return newRegion(id);
+      if(!Object.prototype.hasOwnProperty.call(sections,key))return newRegion(id);
       const section=sections[key];
       if(!Array.isArray(section?.layers))throw Error('图层格式不正确');
       const layers=await Promise.all(section.layers.map(readArtwork));
-      const mode=projection&&Object.hasOwn(projection.options,section.mode)?section.mode:defaultMode;
+      const mode=projection&&Object.prototype.hasOwnProperty.call(projection.options,section.mode)?section.mode:defaultMode;
       return {...newRegion(id),layers,mode,frontOverlap:limit(section.frontOverlap,-200,200,0),bleed:limit(section.bleed,0,maxRearBleed,0),frontWindow:!!section.frontWindow,rearWindow:!!section.rearWindow,color:/^#[0-9a-f]{6}$/i.test(section.color)?section.color:null,
         hideRearGlass:glass==='rear'&&(typeof section.hideRearGlass==='boolean'?section.hideRearGlass:newRegion(id).hideRearGlass),
         finish:model.finishes.includes(section.finish)?section.finish:'inherit',

@@ -58,7 +58,7 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
     const view=new DataView(result.buffer);
     for(const [region,offset] of Object.entries(recipe.finishOffsets)){
       const name=draft.finishes[({10:0,11:1,12:6})[region]??region],at=file.offset+offset;
-      if(!/^(?:[0-9]|1[012])$/.test(region)||!Object.hasOwn(smoothness,name)||!int(offset,file.length-4)||
+      if(!/^(?:[0-9]|1[012])$/.test(region)||!Object.prototype.hasOwnProperty.call(smoothness,name)||!int(offset,file.length-4)||
          (at<atlasStart+manifest.imageBytes&&at+4>atlasStart)||
          view.getFloat32(at,true)!==Math.fround(recipe.factoryOverlay||region==7||region>=10 ? .20 : .68))
         throw Error('分区材质位置校验失败。');
