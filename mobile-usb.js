@@ -284,7 +284,10 @@ function refresh(){
   e('disconnect').disabled=busy||!session;
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
-  const trial=Boolean(chosen?.state==='unrecognized'&&!crossTarget()&&activeDraft);
+  const rawExport=Boolean(chosen?.state==='unrecognized'&&!crossTarget()&&chosen.observed);
+  e('raw-cache-export').hidden=!rawExport;
+  e('export-current').disabled=busy||!workflow||!rawExport;
+  const trial=Boolean(rawExport&&activeDraft);
   const trialPaint=Boolean(e('keep-paint').checked&&!profile?.keepMaterialSlots);
   const canRecoverTrial=Boolean(chosen?.state==='trial'&&!crossTarget());
   e('trial-controls').hidden=!trial;
@@ -356,7 +359,7 @@ const candidateStateText={stock:'已校验原版',previous:'已校验备份，�
 const candidateTitle=c=>(c.base==='sl03_2025'?'SL03 纯电':c.base==='sl03'?'SL03 增程':c.base.toUpperCase())+
   (c.cache!==c.base?' · '+c.cache.toUpperCase():'')+' · '+c.version.slice(0,4)+'…'+c.version.slice(-6);
 const candidateInfo=c=>usable(c)?candidateStateText[c.state]+' '+c.stockSha.slice(0,8):
-    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(c.state==='unrecognized'&&selectable(c)?(activeDraft?'，可检查结构并试换':'，仅恢复操作'):c.state==='empty'&&selectable(c)?'，仅恢复操作':'');
+    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(c.state==='unrecognized'&&selectable(c)?(activeDraft?'，可检查结构并试换':'，可下载当前缓存'):c.state==='empty'&&selectable(c)?'，仅恢复操作':'');
 function updateCandidateState(state,stockSha){
   const choice=chosenCache();
   if(!choice)return;
@@ -448,8 +451,8 @@ async function inspectCache(){
     }else if(state==='unrecognized'){
       e('recovery').open=true;
       status(crossTarget()?'未识别 S7 缓存，不能用 S07 外观替换。未改动手机。':
-        activeDraft?'原版指纹未登记。可用「检查结构并试换」确认兼容性，未改动手机。':
-        '未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
+        activeDraft?'原版指纹未登记。可以先下载当前缓存，或用「检查结构并试换」验证兼容性。未改动手机。':
+        '未识别当前缓存。可先下载当前缓存备份；如果要让 App 重下原版，再选择「备份并清空缓存，重下原版」。未改动手机。');
     }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
   }catch(error){status(error.message??'未识别车型缓存。');}
 }
@@ -603,6 +606,18 @@ e('save-phone-backup').onclick=()=>run(async()=>{
   await workflow.saveToPhone(selectedTarget(),replaceProgress);
   status('原版备份已保存到手机。可以断开，并在正式站或其他浏览器继续。');
 },'backup-to-phone');
+e('export-current').onclick=()=>run(async()=>{
+  const flow=workflow,chosen=chosenCache(),id=selectedTarget();
+  if(!flow||crossTarget()||chosen?.state!=='unrecognized')return;
+  status('正在只读下载当前缓存并核对传输完整性。');
+  const {blob,extension}=await flow.exportCurrent(id,chosen.observed,replaceProgress);
+  if(workflow!==flow||chosenCache()!==chosen)throw Error('所选缓存已变化，请重新查找后再下载。');
+  const href=URL.createObjectURL(blob);
+  const link=document.createElement('a');link.href=href;
+  link.download=chosen.cache+'-'+chosen.version.slice(0,8)+'-'+chosen.observed.slice(0,8)+'-unverified.'+extension;
+  link.click();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  status('下载已开始。文件与手机缓存一致，但未通过原版验证；手机未改动。');
+},'download-stock');
 e('export').onclick=()=>run(async()=>{
   const id=selectedTarget();
   const blob=await workflow.exportStock(id,replaceProgress);

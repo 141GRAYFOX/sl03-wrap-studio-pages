@@ -253,6 +253,18 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(stock.size>48*1024*1024||await validateBundle(stock)!==expected)throw Error('读取期间缓存已变化，未写入。');
     return {ctx,stock};
   }
+  // Raw export proves transfer integrity, not model identity or write compatibility.
+  async function exportCurrent(id,expected,onProgress){
+    if(!chooseEntry(id)||!validHash(expected)||expected===EMPTY_SHA)
+      throw Error('请从网页中选择一份有内容的车型缓存。');
+    const {path}=await locate(id);
+    if(await adapter.checksum(path)!==expected)throw Error('缓存已变化，请重新查找后下载。');
+    const blob=await adapter.read(path,MAX_BYTES,onProgress,'cache-read');
+    if(!(blob instanceof Blob)||blob.size===0||blob.size>MAX_BYTES||
+      await digest(blob)!==expected||await adapter.checksum(path)!==expected)
+      throw Error('未能验证下载副本与手机文件一致，请重新查找后再试。');
+    return {blob,extension:await blob.slice(0,8).text()===HEADER?'bundle':'bin'};
+  }
   async function readTrial(id,expected,onProgress){return (await trialInput(id,expected,onProgress)).stock;}
   async function applyTrial(id,expected,manifest,blob,onProgress=()=>{}){
     if(manifest?.visualModelId||manifest?.experimental)throw Error('跨车型不能试换。');
@@ -365,5 +377,5 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(await adapter.checksum(path)!==saved.checksum)
       throw Error('无法校验撤销结果；原备份仍保存在浏览器。');
   }
-  return {apply,applyTrial,readTrial,restoreTrial,restore,exportStock,inspect,saveToPhone,resetCache,undoReset,listCandidates,readCandidateOutline};
+  return {apply,applyTrial,readTrial,restoreTrial,restore,exportCurrent,exportStock,inspect,saveToPhone,resetCache,undoReset,listCandidates,readCandidateOutline};
 }
