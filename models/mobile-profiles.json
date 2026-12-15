@@ -119,6 +119,15 @@
     "glassStructureSha256": "69320fb7a3d430cffa391c4cf5659643384a4013b41c713385d0b102df6c60fa"
   },
   "s07": {
+    "variants": [
+      {
+        "sha256": "ae159ce436df0f024914fc28d0b4e780ae704a5ff4f3f8609f75a5896be0fd0b",
+        "paintLayout": "s07Integrated",
+        "glassPaintLayout": "s07IntegratedGlass",
+        "structureSha256": "bf1db21aa5ba9cfdf435de1a2544e10bace43a21b7037969d0231b6ed2d316bc",
+        "glassStructureSha256": "28cdf5eb3ade570210855452a1d129fe1de970b7f199f18c3d7f5288fb71b7e5"
+      }
+    ],
     "cache": "s07",
     "paintLayout": "s07",
     "structureSha256": "419773d0619a2a81f9f376a748466bc0d3b02f65a0a0432850934c59ae720b17",

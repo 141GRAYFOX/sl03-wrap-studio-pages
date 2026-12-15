@@ -125,7 +125,9 @@ function scheduleOutline(){
 }
 const candidateKey=c=>c.cache+':'+c.version;
 const usable=c=>Boolean(c?.stockSha)&&['stock','previous'].includes(c.state)&&(!crossTarget()||isS7CrossTargetSha(c.stockSha));
-const selectable=c=>Boolean(c)&&(usable(c)||(!crossTarget()&&['empty','unrecognized','trial'].includes(c.state)));
+const canExportCurrent=c=>Boolean(c?.observed)&&
+  (c.state==='unrecognized'||(crossTarget()&&!usable(c)&&['stock','previous','trial'].includes(c.state)));
+const selectable=c=>Boolean(c)&&(usable(c)||canExportCurrent(c)||(!crossTarget()&&['empty','trial'].includes(c.state)));
 const chosenCache=()=>candidateControl?cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&selectable(c)):undefined;
 const selectedTarget=()=>crossTarget()?'s7':e('model').value;
 const crossLabel=()=>crossTarget()?'手机里的 S7':e('model').selectedOptions[0]?.textContent??'所选车型';
@@ -284,10 +286,10 @@ function refresh(){
   e('disconnect').disabled=busy||!session;
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
-  const rawExport=Boolean(chosen?.state==='unrecognized'&&!crossTarget()&&chosen.observed);
+  const rawExport=canExportCurrent(chosen);
   e('raw-cache-export').hidden=!rawExport;
   e('export-current').disabled=busy||!workflow||!rawExport;
-  const trial=Boolean(rawExport&&activeDraft);
+  const trial=Boolean(!crossTarget()&&chosen?.state==='unrecognized'&&rawExport&&activeDraft);
   const trialPaint=Boolean(e('keep-paint').checked&&!profile?.keepMaterialSlots);
   const canRecoverTrial=Boolean(chosen?.state==='trial'&&!crossTarget());
   e('trial-controls').hidden=!trial;
@@ -359,7 +361,8 @@ const candidateStateText={stock:'已校验原版',previous:'已校验备份，�
 const candidateTitle=c=>(c.base==='sl03_2025'?'SL03 纯电':c.base==='sl03'?'SL03 增程':c.base.toUpperCase())+
   (c.cache!==c.base?' · '+c.cache.toUpperCase():'')+' · '+c.version.slice(0,4)+'…'+c.version.slice(-6);
 const candidateInfo=c=>usable(c)?candidateStateText[c.state]+' '+c.stockSha.slice(0,8):
-    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(c.state==='unrecognized'&&selectable(c)?(activeDraft?'，可检查结构并试换':'，可下载当前缓存'):c.state==='empty'&&selectable(c)?'，仅恢复操作':'');
+    crossTarget()&&canExportCurrent(c)?'未通过跨车型校验，仅可下载当前缓存':
+    candidateStateText[c.state]+(canExportCurrent(c)?(activeDraft?'，可下载或检查结构并试换':'，可下载当前缓存'):c.state==='empty'&&selectable(c)?'，仅恢复操作':'');
 function updateCandidateState(state,stockSha){
   const choice=chosenCache();
   if(!choice)return;
@@ -439,6 +442,11 @@ async function inspectSelectedTarget(){
 }
 async function inspectCache(){
   try{
+    if(crossTarget()&&canExportCurrent(chosenCache())){
+      e('recovery').open=true;
+      status('这份 S7 缓存未通过跨车型校验，不能替换或恢复。可以只读下载当前文件供适配，未改动手机。');
+      return;
+    }
     const state=await workflow.inspect(selectedTarget());
     if(state==='previous'){
       status(activeDraft?'已识别已验证的旧车衣。可以直接换新，无需先恢复原版。':'已识别已验证的旧车衣。可恢复，也可回编辑器直接换新。');
@@ -594,21 +602,21 @@ e('undo-reset').onclick=()=>run(async()=>{
   status(message);
 });
 e('restore').onclick=()=>run(async()=>{
-  if(!workflow||!confirm('恢复「'+crossLabel()+'」的原版缓存？写入时会关闭深蓝 App。'))return;
+  if(!workflow||candidateControl&&!usable(chosenCache())||!confirm('恢复「'+crossLabel()+'」的原版缓存？写入时会关闭深蓝 App。'))return;
   status('正在校验并恢复原版。');
   const result=await workflow.restore(selectedTarget());
   updateCandidateState('stock');
   status(result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。');
 });
 e('save-phone-backup').onclick=()=>run(async()=>{
-  if(!workflow)return;
+  if(!workflow||candidateControl&&!usable(chosenCache()))return;
   status('正在校验并保存原版备份，不改动车衣。');
   await workflow.saveToPhone(selectedTarget(),replaceProgress);
   status('原版备份已保存到手机。可以断开，并在正式站或其他浏览器继续。');
 },'backup-to-phone');
 e('export-current').onclick=()=>run(async()=>{
   const flow=workflow,chosen=chosenCache(),id=selectedTarget();
-  if(!flow||crossTarget()||chosen?.state!=='unrecognized')return;
+  if(!flow||!canExportCurrent(chosen))return;
   status('正在只读下载当前缓存并核对传输完整性。');
   const {blob,extension}=await flow.exportCurrent(id,chosen.observed,replaceProgress);
   if(workflow!==flow||chosenCache()!==chosen)throw Error('所选缓存已变化，请重新查找后再下载。');
@@ -616,9 +624,10 @@ e('export-current').onclick=()=>run(async()=>{
   const link=document.createElement('a');link.href=href;
   link.download=chosen.cache+'-'+chosen.version.slice(0,8)+'-'+chosen.observed.slice(0,8)+'-unverified.'+extension;
   link.click();setTimeout(()=>URL.revokeObjectURL(href),30000);
-  status('下载已开始。文件与手机缓存一致，但未通过原版验证；手机未改动。');
+  status('下载已开始。文件与手机缓存一致，但未通过当前替换校验；手机未改动。');
 },'download-stock');
 e('export').onclick=()=>run(async()=>{
+  if(!workflow||candidateControl&&!usable(chosenCache()))return;
   const id=selectedTarget();
   const blob=await workflow.exportStock(id,replaceProgress);
   const href=URL.createObjectURL(blob);

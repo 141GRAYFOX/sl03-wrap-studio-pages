@@ -78,7 +78,8 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
   if(bitmap.length!==manifest.imageBytes)throw Error('贴图大小与原版适配不符。');
   result.set(bitmap,atlasStart);
   progress?.('package');
-  const output=pixels.mask?preservePaint(result,nodes,original.data,draft.glassFilm?modelId+'Glass':profile.paintLayout??modelId,pixels.mask):{nodes,data:result};
+  const paintLayout=draft.glassFilm?(profile.glassPaintLayout??modelId+'Glass'):(profile.paintLayout??modelId);
+  const output=pixels.mask?preservePaint(result,nodes,original.data,paintLayout,pixels.mask):{nodes,data:result};
   if(target){
     if(modelId!=='s07'||target.modelId!=='s7')throw Error('不支持所选的跨车型替换。');
     await retargetS07ToS7(output,stockHash,target.stockSha256);
