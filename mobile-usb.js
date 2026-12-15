@@ -125,7 +125,7 @@ function scheduleOutline(){
 }
 const candidateKey=c=>c.cache+':'+c.version;
 const usable=c=>Boolean(c?.stockSha)&&['stock','previous'].includes(c.state)&&(!crossTarget()||isS7CrossTargetSha(c.stockSha));
-const selectable=c=>Boolean(c)&&(usable(c)||(!crossTarget()&&['empty','unrecognized'].includes(c.state)));
+const selectable=c=>Boolean(c)&&(usable(c)||(!crossTarget()&&['empty','unrecognized','trial'].includes(c.state)));
 const chosenCache=()=>candidateControl?cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&selectable(c)):undefined;
 const selectedTarget=()=>crossTarget()?'s7':e('model').value;
 const crossLabel=()=>crossTarget()?'手机里的 S7':e('model').selectedOptions[0]?.textContent??'所选车型';
@@ -284,7 +284,17 @@ function refresh(){
   e('disconnect').disabled=busy||!session;
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
-  e('reset-cache').disabled=busy||!workflow||!session?.resetCache||crossTarget()||
+  const trial=Boolean(chosen?.state==='unrecognized'&&!crossTarget()&&activeDraft);
+  const trialPaint=Boolean(e('keep-paint').checked&&!profile?.keepMaterialSlots);
+  const canRecoverTrial=Boolean(chosen?.state==='trial'&&!crossTarget());
+  e('trial-controls').hidden=!trial;
+  e('trial-hint').textContent=trialPaint?'试换暂不支持该车型的保留原漆模式。请取消勾选后检查结构；未贴图区域会使用工作室底色。':
+    '原版指纹未登记。仅在同车型结构重建及备份校验通过后写入；如需回退，请用同一浏览器、同一站点恢复试换前的缓存。';
+  e('try-replace').disabled=busy||!workflow||!ready||!structure||!trial||trialPaint||
+    Boolean(profile?.factoryOverlayStructureSha256&&e('keep-paint').checked&&!overlayStructure);
+  e('trial-recovery').hidden=!canRecoverTrial;
+  e('restore-trial').disabled=busy||!workflow||!canRecoverTrial;
+  e('reset-cache').disabled=busy||!workflow||!session?.resetCache||crossTarget()||canRecoverTrial||
     Boolean(candidateControl)&&(!chosen||chosen.state==='empty');
   e('undo-reset').disabled=busy||!workflow||!session?.replace||crossTarget()||
     Boolean(candidateControl)&&chosen?.state!=='empty';
@@ -342,11 +352,11 @@ if(enabled){
   catch{status('网页 USB 模块加载失败，请刷新网页。');}
 }
 refresh();
-const candidateStateText={stock:'已校验原版',previous:'已校验备份，可换新',empty:'缓存为空',unrecognized:'未通过校验',unavailable:'无法读取'};
+const candidateStateText={stock:'已校验原版',previous:'已校验备份，可换新',empty:'缓存为空',unrecognized:'未通过校验',trial:'已试换，可恢复试换前缓存',unavailable:'无法读取'};
 const candidateTitle=c=>(c.base==='sl03_2025'?'SL03 纯电':c.base==='sl03'?'SL03 增程':c.base.toUpperCase())+
   (c.cache!==c.base?' · '+c.cache.toUpperCase():'')+' · '+c.version.slice(0,4)+'…'+c.version.slice(-6);
 const candidateInfo=c=>usable(c)?candidateStateText[c.state]+' '+c.stockSha.slice(0,8):
-    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(selectable(c)?'，仅恢复操作':'');
+    c.stockSha&&crossTarget()?'版本尚未适配':candidateStateText[c.state]+(c.state==='unrecognized'&&selectable(c)?(activeDraft?'，可检查结构并试换':'，仅恢复操作'):c.state==='empty'&&selectable(c)?'，仅恢复操作':'');
 function updateCandidateState(state,stockSha){
   const choice=chosenCache();
   if(!choice)return;
@@ -413,7 +423,7 @@ async function inspectSelectedTarget(){
     }
     candidateControl.value=choices.some(c=>candidateKey(c)===previous)?previous:
       choices.length===1&&found.length===1?candidateKey(choices[0]):'';
-    note.textContent=found.length?'找到 '+found.length+' 份，'+found.filter(usable).length+' 份可用于替换。轮廓会逐份读取，优先选中项。':
+    note.textContent=found.length?'找到 '+found.length+' 份，'+found.filter(usable).length+' 份已通过原版校验。'+(!crossTarget()&&activeDraft&&found.some(c=>c.state==='unrecognized')?'未登记缓存可手动检查结构并试换。':'')+'轮廓会逐份读取，优先选中项。':
       '未找到该车型缓存。请先在手机 App 打开对应车辆的「爱车」页，再点重新查找。';
     if(chosenCache())await inspectCache();
     else status(choices.length?'请选择对应的车型缓存。':'没有可替换的缓存，未改动手机。');
@@ -432,9 +442,13 @@ async function inspectCache(){
     }else if(state==='empty'){
       e('recovery').open=true;
       status('模型已清空。请重开深蓝 App 到「爱车」下载原版，或撤销上次清空。');
+    }else if(state==='trial'){
+      e('recovery').open=true;
+      status('已写入试换车衣。请打开 App 查看；需要回退时，点「恢复试换前的缓存」。');
     }else if(state==='unrecognized'){
       e('recovery').open=true;
       status(crossTarget()?'未识别 S7 缓存，不能用 S07 外观替换。未改动手机。':
+        activeDraft?'原版指纹未登记。可用「检查结构并试换」确认兼容性，未改动手机。':
         '未识别当前缓存。可点下方「备份并清空缓存，重下原版」，再重开深蓝 App 下载原版。未改动手机。');
     }else status(activeDraft?'已连接。已识别原版缓存，可以替换。':'已连接。可以恢复原版或下载备份。');
   }catch(error){status(error.message??'未识别车型缓存。');}
@@ -517,6 +531,46 @@ e('apply').onclick=()=>run(async()=>{
   updateCandidateState('previous',data.manifest.stockSha256);
   status(cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。');
 },'replace');
+e('try-replace').onclick=()=>run(async()=>{
+  const flow=workflow,chosen=chosenCache();
+  if(!flow||!ready||!activeDraft||crossTarget()||chosen?.state!=='unrecognized')return;
+  const keep=e('keep-paint').checked;
+  if(keep&&!profile.keepMaterialSlots)throw Error('请先关闭保留未贴图区域的原厂车漆。');
+  const plans=profile.factoryOverlayStructureSha256&&keep?overlayStructure:structure;
+  const brightness=Number(e('offline-film').value),paintBrightness=model==='s7'?Number(e('offline-paint').value):100;
+  if(![brightness,paintBrightness].every(x=>Number.isInteger(x)&&x>=5&&x<=250))throw Error('亮度请输入 5%–250% 的整数。');
+  showingReplace=true;replaceProgress('stock');
+  const stock=await flow.readTrial(model,chosen.observed,replaceProgress);
+  const options=revisions.map((p,i)=>({profile:p,recipe:plans?.[i]})).filter(p=>p.recipe&&p.profile.cache===chosen.base);
+  replaceProgress('structure');
+  let data,lastError;
+  for(const option of options){
+    try{
+      data=await new Promise((resolve,reject)=>{
+        delivery={resolve,reject};
+        worker.postMessage({kind:'stock-recipe',stock,keepPaint:false,...option,draft:activeDraft,brightness,paintBrightness,trialSha256:chosen.observed});
+      });
+      break;
+    }catch(error){lastError=error;}
+  }
+  if(!data)throw Error('这份缓存未通过同车型试换检查，未写入手机。'+(lastError?.message?' '+lastError.message:''));
+  if(workflow!==flow||chosenCache()!==chosen||crossTarget())throw Error('试换目标已变化，未写入手机。');
+  if(!confirm('已通过同车型结构检查。确认试换「'+candidateTitle(chosen)+'」？\n\n会先保存并校验试换前的缓存，再关闭 App、写入车衣。App 内的实际显示仍需确认。共用此缓存的车辆会一起变。\n\n如果显示异常，请用同一浏览器、同一站点恢复试换前的缓存。')){
+    endReplace(false);status('已通过结构检查，已取消试换，未写入手机。');return;
+  }
+  await flow.applyTrial(model,chosen.observed,data.manifest,new Blob([data.bundle]),replaceProgress);
+  endReplace(true);
+  updateCandidateState('trial',null);
+  e('recovery').open=true;
+  status('试换已写入并通过文件校验。请重开深蓝 App 查看效果；不正常可恢复试换前的缓存。');
+},'replace');
+e('restore-trial').onclick=()=>run(async()=>{
+  if(!workflow||crossTarget()||chosenCache()?.state!=='trial'||
+    !confirm('恢复试换前保存的缓存？写入时会关闭深蓝 App。'))return;
+  await workflow.restoreTrial(selectedTarget());
+  await inspectSelectedTarget();
+  status('已恢复试换前的缓存，并通过文件校验。请重新打开深蓝 App。');
+});
 e('reset-cache').onclick=()=>run(async()=>{
   if(!workflow||!session?.resetCache||crossTarget())return;
   const id=selectedTarget();

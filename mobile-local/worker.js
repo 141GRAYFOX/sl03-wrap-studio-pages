@@ -26,7 +26,7 @@ self.onmessage=async ({data})=>{
   busy=true;
   try{
     if(data.kind==='stock-recipe'){
-      const {stock,recipe,draft,profile,brightness,paintBrightness,target}=data;
+      const {stock,recipe,draft,profile,brightness,paintBrightness,target,trialSha256}=data;
       if(draft?.modelId==='sl03-app'&&draft.finishes)throw Error('SL03 的旧质感包可能漏画前杠和机盖，请回工作室重新准备。');
       if(!(stock instanceof Blob)||stock.size>48*1024*1024||recipe?.format!=='deepal-stock-structure-v1')throw Error('原版包或版本适配文件无效。');
       const progress=(part,details)=>self.postMessage({progress:{part,...details}});
@@ -42,7 +42,7 @@ self.onmessage=async ({data})=>{
         const rgba=overlay?transparentPaintAtlas(source,mask,draft.fallback,brightness):
           balanceAtlas(source,mask,draft.fallback,brightness,paintBrightness,4096,1024,draft.glassFilm===true,draft.modelId);
         return {rgba,mask:!overlay&&data.keepPaint?mask:null};
-      },progress,target);
+      },progress,target,trialSha256);
       self.postMessage({bundle:result.bundle.buffer,manifest:result.manifest},[result.bundle.buffer]);
       return;
     }

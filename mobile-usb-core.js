@@ -121,14 +121,15 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
       try{
         if(await adapter.cachePresence?.(entry.path)==='missing')continue;
         const ctx=await contextAt(entry);
-        const state=ctx.current===EMPTY_SHA?'empty':ctx.current===ctx.profile.sha256?'stock':ctx.saved?'previous':'unrecognized';
+        const state=ctx.current===EMPTY_SHA?'empty':ctx.current===ctx.profile.sha256?'stock':ctx.saved?'previous':
+          await trialRecord(ctx)?'trial':'unrecognized';
         results.push({cache,version,base:entry.base,state,observed:ctx.current,stockSha:state==='stock'||state==='previous'?ctx.profile.sha256:null});
       }catch{results.push({cache,version,base:entry.base,state:'unavailable',stockSha:null});}
     }
     return results;
   }
   // Read-only independent of write qualification. Only registered model folders and
-  // exact listed cache names are admitted; unrecognized contents still cannot be applied.
+  // exact listed cache names are admitted; an outline never qualifies a cache for writing.
   async function readCandidateOutline(id,picked){
     const entry=candidateEntry(id,picked.cache,picked.version);
     if(!validHash(picked.observed)||picked.observed===EMPTY_SHA||
@@ -237,6 +238,56 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(await adapter.checksum(ctx.path)!==candidate.checksum)throw Error('写入后校验失败。请保留连接和网页，以便恢复。');
     return {checksum:candidate.checksum};
   }
+  async function trialRecord(ctx){
+    // Trial backups use a separate namespace and never register a new stock revision.
+    const saved=await backups.get('trial:'+ctx.key+':'+ctx.current).catch(()=>null);
+    return validHash(saved?.originalSha)&&saved.originalSha!==ctx.current&&
+      await validateBundle(saved.stock).catch(()=>null)===saved.originalSha?saved:null;
+  }
+  async function trialInput(id,expected,onProgress){
+    if(!chooseEntry(id))throw Error('请手动选择要试换的缓存。');
+    const ctx=await context(id,onProgress);
+    if(!validHash(expected)||ctx.current!==expected||ctx.current===EMPTY_SHA||ctx.current===ctx.profile.sha256||ctx.saved||await trialRecord(ctx))
+      throw Error('试换目标已改变，或已有试换车衣。请重新查找或先恢复试换前缓存。');
+    const stock=await adapter.read(ctx.path,48*1024*1024,onProgress,'stock-read');
+    if(stock.size>48*1024*1024||await validateBundle(stock)!==expected)throw Error('读取期间缓存已变化，未写入。');
+    return {ctx,stock};
+  }
+  async function readTrial(id,expected,onProgress){return (await trialInput(id,expected,onProgress)).stock;}
+  async function applyTrial(id,expected,manifest,blob,onProgress=()=>{}){
+    if(manifest?.visualModelId||manifest?.experimental)throw Error('跨车型不能试换。');
+    if(!adapter.savePortableBackup||!adapter.readPortableBackup)
+      throw Error('当前连接无法保存并回读手机备份，未写入。');
+    onProgress('backup');
+    const {ctx,stock}=await trialInput(id,expected,(part,details)=>onProgress(part==='stock-read'?'cache-read':part,details));
+    if(![ctx.profile,...(ctx.profile.variants??[])].some(p=>p.sha256===manifest?.trialBaseSha256))
+      throw Error('试换结果没有匹配所选车型的结构规则，未写入。');
+    const candidate=await prepareBundle(id,{sha256:expected},manifest,blob);
+    const key='trial:'+ctx.key+':'+candidate.checksum;
+    await backups.set(key,{originalSha:expected,stock});
+    if(await validateBundle((await backups.get(key))?.stock).catch(()=>null)!==expected)
+      throw Error('浏览器中的试换前备份校验失败，未写入。');
+    onProgress('backup-record-begin',{backupPass:1,total:stock.size,unit:'bytes'});
+    await adapter.savePortableBackup(ctx.path,expected,candidate.checksum,stock,(part,details)=>onProgress(part,{...details,backupPass:1}));
+    const recovered=await adapter.readPortableBackup(ctx.path,expected,candidate.checksum,MAX_BYTES);
+    if(await validateBundle(recovered).catch(()=>null)!==expected)throw Error('手机上的试换前备份校验失败，未写入。');
+    onProgress('backup-record-end',{backupPass:1});
+    if(await adapter.checksum(ctx.path)!==expected)throw Error('缓存已被 App 改动，未写入。');
+    onProgress('write');
+    await adapter.replace(ctx.path,stock,expected,candidate.blob,candidate.checksum,onProgress);
+    onProgress('verify');
+    if(await adapter.checksum(ctx.path)!==candidate.checksum)throw Error('试换结果校验失败。请保留浏览器里的试换前备份。');
+    return {checksum:candidate.checksum};
+  }
+  async function restoreTrial(id){
+    const ctx=await context(id);
+    const saved=await trialRecord(ctx);
+    if(!saved)throw Error('未找到本浏览器保存的试换备份，或当前缓存已变化。未写入。');
+    const previous=await adapter.read(ctx.path,MAX_BYTES);
+    if(await validateBundle(previous)!==ctx.current)throw Error('恢复前缓存已变化，未写入。');
+    await adapter.replace(ctx.path,previous,ctx.current,saved.stock,saved.originalSha);
+    if(await adapter.checksum(ctx.path)!==saved.originalSha)throw Error('恢复后校验失败。');
+  }
   async function restore(id){
     const ctx=await context(id);
     await authenticate(ctx);
@@ -257,6 +308,7 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
   async function inspect(id){
     const ctx=await context(id);
     if(ctx.current===EMPTY_SHA)return 'empty';
+    if(!ctx.saved&&ctx.current!==ctx.profile.sha256&&await trialRecord(ctx))return 'trial';
     if(ctx.current!==ctx.profile.sha256&&!ctx.saved?.known?.includes(ctx.current))return 'unrecognized';
     await authenticate(ctx);
     return ctx.current===ctx.profile.sha256?'stock':'previous';
@@ -313,5 +365,5 @@ export function createWorkflow({adapter,profiles,backups,deviceKey,chooseCache=(
     if(await adapter.checksum(path)!==saved.checksum)
       throw Error('无法校验撤销结果；原备份仍保存在浏览器。');
   }
-  return {apply,restore,exportStock,inspect,saveToPhone,resetCache,undoReset,listCandidates,readCandidateOutline};
+  return {apply,applyTrial,readTrial,restoreTrial,restore,exportStock,inspect,saveToPhone,resetCache,undoReset,listCandidates,readCandidateOutline};
 }

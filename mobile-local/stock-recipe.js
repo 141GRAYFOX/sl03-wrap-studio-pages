@@ -10,7 +10,7 @@ export async function sha256(data){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 const int=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
-export async function packFromStock(stock,recipe,draft,profile,getPixels,progress,target){
+export async function packFromStock(stock,recipe,draft,profile,getPixels,progress,target,trialSha256){
   const {manifest,layout,nodes,steps,bytes,engine,player,cornerCount}=recipe??{};
   if(recipe?.format!=='deepal-stock-structure-v1')throw Error('未识别的适配规则。');
   const modelId=draft?.modelId??'s7';
@@ -23,7 +23,8 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
      typeof layout!=='string'||!layout.startsWith(profile.localLayout+':')||
      !/^[a-f0-9]{64}$/.test(skeletonSha256))throw Error('原版适配配置或编辑器投影不匹配，未生成模型包。');
   const stockBytes=new Uint8Array(await stock.arrayBuffer());
-  if(await sha256(stockBytes)!==stockHash)throw Error('手机原版缓存与所选车型或版本不匹配。');
+  if(trialSha256&&(!/^[a-f0-9]{64}$/.test(trialSha256)||target||draft.finishes))throw Error('该方案不能用于试换。');
+  if(await sha256(stockBytes)!==(trialSha256??stockHash))throw Error('手机原版缓存与所选车型或版本不匹配。');
   const original=readBundle(stockBytes);
   if(original.engine!==engine||original.player!==player)throw Error('手机模型引擎版本不匹配。');
   const file=nodes.find(n=>n.name===manifest.serializedName);
@@ -67,6 +68,7 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
     }
   }
   const pixels=await getPixels();
+  if(trialSha256&&pixels.mask)throw Error('试换不能使用尚未验证的原漆材质。');
   const rgba=pixels.rgba??pixels;
   progress?.('mips',{done:0,total:7,unit:'级'});
   const bitmap=rgbaMipChain(rgba,4096,4096,7,{
@@ -83,7 +85,8 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
   }
   const bundle=writeBundle({player,engine,...output});
   const resultManifest={format:'deepal-wrap-bundle-v1',modelId:target?.modelId??modelId,
-    stockSha256:target?.stockSha256??stockHash,bundleSha256:await sha256(bundle)};
+    stockSha256:target?.stockSha256??trialSha256??stockHash,bundleSha256:await sha256(bundle)};
+  if(trialSha256)resultManifest.trialBaseSha256=stockHash;
   if(target)Object.assign(resultManifest,{visualModelId:modelId,experimental:true});
   return {bundle,manifest:resultManifest};
 }
