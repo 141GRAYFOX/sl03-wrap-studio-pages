@@ -8,6 +8,8 @@ import {isHandoffId} from './sl03-app-handoff.js';
 import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 
 import {createUsbDiagnostics} from './mobile-usb-diagnostics.js';
+import {collectAllCaches} from './mobile-cache-diagnostic.js';
+let lastApplied=null,lastAppliedDevice=null;
 const e=id=>document.getElementById(id);
 const diagnostics=createUsbDiagnostics({version:document.querySelector('[data-release-stamp]')?.dateTime});
 e('download-usb-diagnostics').onclick=()=>{
@@ -284,6 +286,7 @@ function refresh(){
   e('connect').disabled=busy||Boolean(session)||!adapterModule||!selected;
   e('retry-usb').disabled=e('connect').disabled;
   e('disconnect').disabled=busy||!session;
+  e('download-all-caches').disabled=busy||!session?.listDiagnosticCaches||!session?.readDiagnosticCache;
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
   const rawExport=canExportCurrent(chosen);
@@ -487,7 +490,7 @@ const connectUsb=()=>run(async()=>{
     workflow=createWorkflow({adapter:connected,profiles,backups,deviceKey,
       chooseCache:id=>id==='sl03-app'?e('sl03-power').value:null,
       chooseEntry:id=>candidateControl&&id===selectedTarget()?chosenCache()??false:null});
-    session=connected;cacheChoices=[];if(candidateControl)candidateControl.value='';
+    session=connected;if(lastAppliedDevice!==deviceKey)lastApplied=null;lastAppliedDevice=deviceKey;cacheChoices=[];if(candidateControl)candidateControl.value='';
     connected.disconnected.then(()=>{
       if(session!==connected)return;
       diagnostics.usbDisconnected();session=workflow=undefined;cacheChoices=[];endReplace(false);refresh();status('手机已断开。');
@@ -537,7 +540,8 @@ e('apply').onclick=()=>run(async()=>{
   });
   if(workflow!==activeWorkflow)throw Error('生成期间手机已断开，未写入。请重新连接后重试。');
   replaceProgress('backup');
-  await activeWorkflow.apply(targetId,data.manifest,new Blob([data.bundle]),replaceProgress);
+  const receipt=await activeWorkflow.apply(targetId,data.manifest,new Blob([data.bundle]),replaceProgress);
+  lastApplied={model:targetId,cache:chosenCache()?.cache,version:chosenCache()?.version,stockSha256:data.manifest.stockSha256,bundleSha256:receipt.checksum,verifiedAt:new Date().toISOString()};
   endReplace(true);
   updateCandidateState('previous',data.manifest.stockSha256);
   status(cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。');
@@ -570,6 +574,7 @@ e('try-replace').onclick=()=>run(async()=>{
     endReplace(false);status('已通过结构检查，已取消试换，未写入手机。');return;
   }
   await flow.applyTrial(model,chosen.observed,data.manifest,new Blob([data.bundle]),replaceProgress);
+  lastApplied={model,cache:chosen.cache,version:chosen.version,stockSha256:data.manifest.stockSha256,bundleSha256:data.manifest.bundleSha256,verifiedAt:new Date().toISOString(),trial:true};
   endReplace(true);
   updateCandidateState('trial',null);
   e('recovery').open=true;
@@ -614,6 +619,22 @@ e('save-phone-backup').onclick=()=>run(async()=>{
   await workflow.saveToPhone(selectedTarget(),replaceProgress);
   status('原版备份已保存到手机。可以断开，并在正式站或其他浏览器继续。');
 },'backup-to-phone');
+e('download-all-caches').onclick=()=>run(async()=>{
+  const adapter=session,chosen=chosenCache();
+  if(!adapter?.listDiagnosticCaches||!adapter?.readDiagnosticCache)return;
+  if(!confirm('只读下载全部车型的当前模型缓存？\n\n其中可能含有其他车衣设计。全部内容只在本地打包，不会自动上传。请先核对 ZIP 内容，再决定是否发给维护者。操作期间不要重新加载 App 或拔线。'))return;
+  status('正在查找手机中的全部车型模型缓存…');
+  const selected={model:selectedTarget(),cache:chosen?.cache,version:chosen?.version,observed:chosen?.observed,stockSha256:chosen?.stockSha};
+  let result;
+  try{result=await collectAllCaches({adapter,profiles,selected,lastApplied,diagnostics:diagnostics.exportReport(),
+    onProgress:({index,total,path,bytes,fileBytes})=>status('正在只读下载 '+index+'/'+total+'：'+path+(Number.isFinite(bytes)?' · '+formatBytes(bytes)+(Number.isFinite(fileBytes)?' / '+formatBytes(fileBytes):''):''))
+  });}catch(error){status('诊断下载失败，无缓存被改动：'+(error.message??'请重试'));return;}
+  const {blob,manifest}=result;
+  const href=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=href;link.download='deepal-all-model-caches-'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.zip';
+  link.click();setTimeout(()=>URL.revokeObjectURL(href),120000);
+  status('全部缓存诊断包已开始下载：'+manifest.exported+'/'+manifest.count+' 份。'+(manifest.complete?'全部读回且校验通过。':'存在未能读取的缓存，清单已标记失败项。')+' 手机未改动。');
+});
 e('export-current').onclick=()=>run(async()=>{
   const flow=workflow,chosen=chosenCache(),id=selectedTarget();
   if(!flow||!canExportCurrent(chosen))return;
