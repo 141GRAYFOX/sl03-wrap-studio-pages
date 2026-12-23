@@ -1,5 +1,5 @@
 import {projectionHash} from './projection-hash.js';
-import {preservePaint} from './preserve-paint.js';
+import {preservePaint,isolateS7Film} from './preserve-paint.js';
 import {readBundle,writeBundle} from './unityfs.js';
 import {retargetS07ToS7} from './s07-on-s7.js';
 import {rgbaMipChain} from './atlas.js';
@@ -79,7 +79,8 @@ export async function packFromStock(stock,recipe,draft,profile,getPixels,progres
   result.set(bitmap,atlasStart);
   progress?.('package');
   const paintLayout=draft.glassFilm?(profile.glassPaintLayout??modelId+'Glass'):(profile.paintLayout??modelId);
-  const output=pixels.mask?preservePaint(result,nodes,original.data,paintLayout,pixels.mask):{nodes,data:result};
+  const output=pixels.mask?preservePaint(result,nodes,original.data,paintLayout,pixels.mask):
+    modelId==='s7'&&!trialSha256?isolateS7Film(result,nodes,original.data,paintLayout):{nodes,data:result};
   if(target){
     if(modelId!=='s07'||target.modelId!=='s7')throw Error('不支持所选的跨车型替换。');
     await retargetS07ToS7(output,stockHash,target.stockSha256);

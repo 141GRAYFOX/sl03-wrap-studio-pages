@@ -132,8 +132,15 @@ function stockMaterial(stock,id){
   throw Error('未找到原厂车漆。');
 }
 
-export function preservePaint(data,nodes,stock,model,mask){
+// The opaque S7 template uses the original paint material names. Isolate the
+// film even for full-body color replacement so the app cannot rebind its atlas
+// via the factory paint preset. Full mode does not repartition any geometry.
+export function isolateS7Film(data,nodes,stock,model){
+  return preservePaint(data,nodes,stock,model,null,{fullFilm:true});
+}
+export function preservePaint(data,nodes,stock,model,mask,{fullFilm=false}={}){
   const {table,count,paint,films,rows}=layouts[model];
+  check(!fullFilm||(paint===null&&/^(?:s7|s7Split|s7Glass)$/.test(model)));
   const src=view(data),base=Number(src.getBigUint64(32)),n=src.getUint32(count,true);
   check(nodes[0].offset===0&&nodes[0].length===Number(src.getBigUint64(24))&&src.getUint32(8)===22&&table+n*24<base);
   const entries=Array.from({length:n},(_,i)=>{
@@ -141,25 +148,56 @@ export function preservePaint(data,nodes,stock,model,mask){
     check(start+len<=nodes[0].length);
     return {id:src.getBigInt64(at,true),type:src.getUint32(at+20,true),bytes:data.subarray(start,start+len)};
   });
-  const test=coverageTest(mask),extra=paint===null?24:0;
+  const test=fullFilm?null:coverageTest(mask);
+  const filmByNative=new Map();
   let film=entries[films[0]].id;
-  if(extra){
-    const source=entries[films.find(i=>entries[i].id===-3528358297652423561n)];
-    film=entries[n-1].id+1n;
-    check(film<=0x7fffffffffffffffn&&entries.every(e=>e.id<film));
-    // Give the film its own name so the app's paint preset can't bind it by name.
-    const name=new TextEncoder().encode('Studio Film');
-    const oldName=4+Math.ceil(view(source.bytes).getUint32(0,true)/4)*4;
-    const bytes=insert(source.bytes.subarray(oldName),0,new Uint8Array(16));
-    view(bytes).setUint32(0,name.length,true);bytes.set(name,4);
-    entries.push({...source,id:film,bytes});
+  let extra=0;
+  if(paint===null){
+    const sourceBody=source=>{
+      const nameBytes=4+Math.ceil(view(source.bytes).getUint32(0,true)/4)*4;
+      check(nameBytes<=source.bytes.length);
+      return source.bytes.subarray(nameBytes);
+    };
+    const clones=[];
+    function cloneFilm(source){
+      const body=sourceBody(source);
+      const equivalent=clones.find(x=>x.type===source.type&&x.body.length===body.length&&x.body.every((b,i)=>b===body[i]));
+      if(equivalent)return equivalent.id;
+      const id=entries[entries.length-1].id+1n;
+      check(id<=0x7fffffffffffffffn&&entries.every(e=>e.id<id));
+      // Preserve each distinct film's existing shader and atlas properties; only
+      // change the name and object ID. Identical properties share one new film.
+      const name=new TextEncoder().encode(clones.length?'Studio Film '+(clones.length+1):'Studio Film');
+      const bytes=insert(body,0,new Uint8Array(4+Math.ceil(name.length/4)*4));
+      view(bytes).setUint32(0,name.length,true);bytes.set(name,4);
+      entries.push({...source,id,bytes});
+      clones.push({id,body,type:source.type});
+      return id;
+    }
+    if(fullFilm){
+      for(const i of films){
+        const source=entries[i];
+        filmByNative.set(source.id,cloneFilm(source));
+      }
+    }else{
+      const source=entries[films.find(i=>entries[i].id===-3528358297652423561n)];
+      check(source);
+      film=cloneFilm(source);
+    }
     for(const i of films)entries[i].bytes=stockMaterial(stock,entries[i].id);
+    extra=24*(entries.length-n);
   }
   for(const [mi,ri,materials,sections,indices,uv,slot,nativeIndex] of rows){
     const mesh=entries[mi],renderer=entries[ri],m=view(mesh.bytes),r=view(renderer.bytes);
     const num=m.getUint32(sections,true),ptr=materials+4+12*slot;
     const native=nativeIndex===undefined?(paint===null?r.getBigInt64(ptr+4,true):entries[paint].id):entries[nativeIndex].id;
-    check(r.getUint32(materials,true)===num&&slot<num&&films.some(i=>entries[i].id===r.getBigInt64(ptr+4,true)));
+    const previous=r.getBigInt64(ptr+4,true);
+    check(r.getUint32(materials,true)===num&&slot<num&&films.some(i=>entries[i].id===previous));
+    if(fullFilm){
+      check(filmByNative.has(previous));
+      r.setBigInt64(ptr+4,filmByNative.get(previous),true);
+      continue;
+    }
     const result=partition(mesh,sections,indices,uv,slot,test);
     r.setBigInt64(ptr+4,result.paint?native:film,true);
     if(!result.mixed)continue;
