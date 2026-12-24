@@ -37,7 +37,7 @@ const FRONT_CENTER_Z = -.074;
 // S05: centered stock-model coordinates. The spoiler peak remains ahead
 // of the rear turn; these constants must agree between picking and rendering.
 const S05_REAR={start:1.79,end:2.17,outer:.91,limit:.54,lateral:.67,axial:.46,blendIn:.30,blendOut:.59};
-const L07_REAR={start:1.62,end:2.23,outer:.93,limit:.42,lateral:.73,axial:.43,blendIn:.55,blendOut:.78};
+const L07_REAR={start:1.62,end:2.23,outer:.93,limit:.42,lateral:.73,axial:.43,blendIn:.55,blendOut:.78,sideOnTop:true};
 export const sideRearTurnFor=key=>key==='s05'?true:key==='l07'?L07_REAR:false;
 const rearConfig=value=>value===true?S05_REAR:value||S05_REAR;
 function rearTurn(x,depth,config){
@@ -656,7 +656,7 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
    float viewDistance = ${MIRROR_VIEW_DISTANCE.toFixed(2)};
    place *= viewDistance / (viewDistance - vWrapFrontSides.x);
   }
-  vec4 frontReturn = vec4(0.0);
+  vec4 frontReturn = vec4(0.0), rearReturn = vec4(0.0);
   float sideFinish = -1.0;
   if (region == ${FRONT_BUMPER} || rearCorner) {
    int side = vWrapRest.z >= ${frontCenter.toFixed(4)} ? 0 : 1;
@@ -672,9 +672,16 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
    // across the whole rear or creating another hard seam.
    if (${s05RearTurn?'true':'false'} && rearCorner) sideArtwork.a*=smoothstep(
      ${rear.blendIn.toFixed(2)},${rear.blendOut.toFixed(2)},abs(vWrapRest.z));
-   diffuseColor.rgb = mix(diffuseColor.rgb,sideArtwork.rgb,sideArtwork.a);
+   if (${rear.sideOnTop?"true":"false"} && rearCorner) {
+    // L07: the side-facing return remains part of the side design even
+    // when the rear has its own base color or an opaque artwork layer.
+    rearReturn = sideArtwork;
+    sideFinish = wrapOptions[side].w;
+   } else {
+    diffuseColor.rgb = mix(diffuseColor.rgb,sideArtwork.rgb,sideArtwork.a);
    filmAlpha = sideArtwork.a;
-   if (sideArtwork.a > 0.0) filmRoughness=wrapOptions[side].w;
+    if (sideArtwork.a > 0.0) filmRoughness=wrapOptions[side].w;
+   }
   }
   if ((surfaceKind == 3 && region != 5) || rail) {
    vec4 roofArtwork = readArtwork(5,rail ? vWrapRest.zx : place);
@@ -701,6 +708,13 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
   filmAlpha = 1.0-(1.0-filmAlpha)*(1.0-artwork.a);
   if (options.w >= 0.0) filmRoughness = options.w;
   if (frontReturn.a > 0.5) filmRoughness = sideFinish;
+  if (rearReturn.a > 0.0) {
+   diffuseColor.rgb = mix(diffuseColor.rgb,rearReturn.rgb,rearReturn.a);
+   filmAlpha = 1.0-(1.0-filmAlpha)*(1.0-rearReturn.a);
+   regionInkAlpha *= 1.0-rearReturn.a;
+   regionTintAlpha *= 1.0-rearReturn.a;
+   if (rearReturn.a > 0.5) filmRoughness = sideFinish;
+  }
   if(spoiler){
     int side = vWrapRest.z >= 0.0 ? 0 : 1;
     vec4 cap = side == 0 ? readSideArtwork(wrap0,leftUV,leftDx,leftDy) : readSideArtwork(wrap1,rightUV,rightDx,rightDy);
