@@ -6,10 +6,11 @@ import {createCameraGuard} from './camera-guard.js';
 import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale,makeArtworkTexture,renderArtwork} from './wrap-editor.js';
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
+import {captureVehiclePng} from './export-image.js';
 
 const template=document.body.cloneNode(true);
 template.querySelectorAll('script').forEach(script=>script.remove());
-const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
 const parked=new Map();
 // Keep one warm scene, or two on larger desktops. Constrained devices reuse only the renderer.
 const memory=navigator.deviceMemory??4;
@@ -536,6 +537,18 @@ for(const button of timeButtons)button.onclick=()=>{
 };
 $('resetCamera').onclick = setShowroomView;
 $('save').onclick = () => {
+  if($('saveNoScene').checked){
+    guardCamera?.(camera,orbit.target);
+    let png;
+    try{
+      png=captureVehiclePng(renderer,scene,camera,car);
+    }finally{
+      // The transparent render is a one-frame export, not a scene setting.
+      renderView();
+    }
+    download(png,`${modelEntry.label}-透明效果图.png`);
+    return;
+  }
   renderView();
   download(renderer.domElement.toDataURL('image/png'),`${modelEntry.label}-车衣效果图.png`);
 };

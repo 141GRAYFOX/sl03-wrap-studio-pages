@@ -67,6 +67,19 @@
   "sl03-app": {
     "variants": [
       {
+        "cache": "sl03",
+        "sha256": "bfded49efbdaf1a94e139f08d4f475ea2233f685c9e980f1f7a5de94a978743d",
+        "paintMaterialIds": [
+          "-5886254357986974144"
+        ],
+        "glassMaterialId": "8585697706081257681",
+        "finishLayouts": null,
+        "structureSha256": "78e7e0816937b956a071688fd37c2e96c27563c5063ca4d33ebb55821f7ed251",
+        "glassStructureSha256": "07bd2d802a760658d689eaa73acad24c5b91176b642e80d1f26148d6a64b90e2",
+        "factoryOverlayStructureSha256": "51f567d52c8eca02c2f568a600631f33a8a583787b0f7794423bc65e2be996e5",
+        "factoryGlassOverlayStructureSha256": "8a2b46077c334caa2ab56ab4abc287c44696768f3c53b9f5c41b7781acfe8275"
+      },
+      {
         "cache": "sl03_2025",
         "sha256": "1e04366ca861ac55d18167306cadc36c49e354ee752590be43ef486e8afaa7ea",
         "paintMaterialIds": [

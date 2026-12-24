@@ -190,3 +190,13 @@ header .release-stamp{display:block;color:#a9bdd4;font-size:11px;letter-spacing:
 @media(max-width:360px){header>div{gap:7px}.studio-brand-copy strong{font-size:14px}header .release-stamp{font-size:10px}}
 
 #mobileEntry[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+
+
+/* Transparent export controls are independent of the chosen showroom. */
+.header-actions .export-option{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px;color:#dce8f6;cursor:pointer}
+.header-actions .export-option input{margin:0;accent-color:#91c9ff;cursor:pointer}
+@media(max-width:800px){
+  .header-actions{display:grid;grid-template-columns:auto;gap:3px;justify-items:end;flex-shrink:0}
+  .header-actions .export-option{font-size:12px}
+  .header-actions #save{font-size:13px;padding:6px 9px;white-space:nowrap}
+}
