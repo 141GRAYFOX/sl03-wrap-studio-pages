@@ -2,6 +2,7 @@ import {mobileSideGlassTile,mobileRoofGlassTile,mobileRearGlassTile} from './atl
 import {wrapMaterialPatch,FRONT_SIDE_GLASS,sideRearTurnFor} from '../models/sl03/wrap-surfaces.js';
 
 import {requireRegionCoverage} from './coverage-audit.js';
+import {l07RearChart} from './l07-rear-uv.js';
 
 import {fixedBumper,mirrorTile,mobileAtlasLayout} from './native-atlas-layout.js';
 
@@ -31,13 +32,14 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
     const glassSurface={};
     for(const part of surfaces.targets){
       const attrs=part.geometry.attributes;
+      const rearChart=modelId==="l07"?l07RearChart(part):null;
       if(buildMapping&&!part.userData.bakeSource)throw Error(`Missing original source for ${part.name}`);
       const partValues=[];
       let isGlass=false;
       for(let i=0;i<attrs.position.count;i+=3){
         const id=attrs.wrapMark.getX(i),kind=attrs.wrapMark.getY(i);
         if(!need(id,kind))continue;
-        const slot=chartId(id,kind);
+        const slot=rearChart&&id===3&&kind===5?10:chartId(id,kind);
         // The roof and roof glass share one coordinate chart. Other glass is kept in separate tiles.
         const glass=(kind>=1&&kind<=3)||kind===FRONT_SIDE_GLASS;
         const tint=glass&&glassFilm?new THREE.Color(0):glass?new THREE.Color().setRGB(.025,.034,.048):paint;
@@ -63,6 +65,7 @@ export function renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},{mode
             nearU=(nearU+.02)/1.04;
             nearV=(nearV+.11)/1.12;
           }
+          if(rearChart&&slot===10){nearU=rearChart[n*2];nearV=rearChart[n*2+1];}
           const px=((slot%N)*TILE+padding+nearU*(TILE-2*padding))/SIZE;
           const py=(Math.floor(slot/N)*TILE+padding+nearV*(TILE-2*padding))/SIZE;
           values.position.push(px*2-1,py*2-1,0);

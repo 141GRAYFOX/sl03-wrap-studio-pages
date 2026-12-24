@@ -96,14 +96,14 @@ function extractOutline(blob){
   });
 }
 function scheduleOutline(){
-  if(!candidateControl||!workflow||busy||previewJob||previewTimer)return;
+  if(!candidateControl||!workflow||busy||previewJob||previewTimer||!navigator.onLine)return;
   const pending=c=>canReadOutline(c)&&!liveOutlines.has(c);
   const highlighted=cacheChoices.find(c=>candidateKey(c)===candidateControl.value);
   const entry=highlighted&&pending(highlighted)?highlighted:cacheChoices.find(pending);
   if(!entry)return;
   previewTimer=setTimeout(()=>{
     previewTimer=undefined;
-    if(!workflow||busy||!cacheChoices.includes(entry)){scheduleOutline();return;}
+    if(!workflow||busy||!cacheChoices.includes(entry)||!navigator.onLine){scheduleOutline();return;}
     // Reconsider priority after the delay so a click travels before background reads.
     const active=cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&pending(c))??entry;
     const flow=workflow,id=selectedTarget();
@@ -115,7 +115,7 @@ function scheduleOutline(){
         previewUsb=reading;
         let blob;
         try{blob=await reading;}finally{if(previewUsb===reading)previewUsb=undefined;}
-        if(flow===workflow)path=await extractOutline(blob);
+        if(flow===workflow&&navigator.onLine)path=await extractOutline(blob);
       }catch{}
       liveOutlines.set(active,{path});
       if(flow===workflow&&cacheChoices.includes(active)){
@@ -125,6 +125,7 @@ function scheduleOutline(){
     })().finally(()=>{previewJob=undefined;scheduleOutline();});
   },180);
 }
+window.addEventListener('online',scheduleOutline);
 const candidateKey=c=>c.cache+':'+c.version;
 const usable=c=>Boolean(c?.stockSha)&&['stock','previous'].includes(c.state)&&(!crossTarget()||isS7CrossTargetSha(c.stockSha));
 const canExportCurrent=c=>Boolean(c?.observed)&&
