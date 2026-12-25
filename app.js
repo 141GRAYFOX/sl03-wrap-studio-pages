@@ -7,6 +7,7 @@ import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 import {captureVehiclePng} from './export-image.js';
+import {captureS7TopView} from './topview-export.js';
 
 const template=document.body.cloneNode(true);
 template.querySelectorAll('script').forEach(script=>script.remove());
@@ -672,7 +673,25 @@ if(mobileSupported){
       if(!profile?.localLayout)throw Error('此车型没有手机替换适配。');
       const {atlas,coverage,fallback,layout,projection}=renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},
         {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm,expectedCoverage});
-      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishPreviewOnly:previewFinish,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm,coverageVersion:COVERAGE_VERSION,expectedCoverage});
+      let topView=null;
+      if(id==='s7'){
+        // Temporarily close the preview vehicle; never touch the user's design or camera.
+        const ids=hatch?[...allDoors,hatch.id]:allDoors;
+        const opened=ids.filter(i=>motion?.isOpen(i)),folded=details?.folded;
+        const windowValues=[...windowControls].map(([i,{slider}])=>[i,Number(slider.value)]);
+        try{
+          motion?.set(ids,false);motion?.update(1);
+          details?.fold?.(false);details?.windows?.(windowValues.map(([i])=>i),0);details?.update(1);
+          topView=await captureS7TopView({renderer,scene,car,cameraSpec,orbit});
+        }catch(error){console.warn('S7 top view:',error);}
+        finally{
+          motion?.set(opened,true);motion?.update(1);
+          details?.fold?.(folded??false);
+          for(const [i,value] of windowValues)details?.windows?.([i],value/100);
+          details?.update(1);renderView();
+        }
+      }
+      await saveMobile('local-usb:'+id+(prepareInFrame?':'+handoffId:''),{modelId:id,finishPreviewOnly:previewFinish,customPaint:customPaint(),atlas,coverage,fallback,layout,projection,glassFilm,coverageVersion:COVERAGE_VERSION,expectedCoverage,topView});
       if(prepareInFrame){replyToWrapPage();return;}
       const query=new URLSearchParams({model:id,offline:id});
       if(Number.isInteger(mobilePreset?.brightness)){

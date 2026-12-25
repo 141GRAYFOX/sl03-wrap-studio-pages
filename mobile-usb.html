@@ -9,7 +9,7 @@
 <script type="module" src="./mobile-usb.js"></script>
 </head>
 <body><main>
-<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-24T07:32:47Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-24 15:32:47</time><h1>替换 App 车衣</h1></header>
+<header><a id="back" href="./">返回车衣工作室</a><time class="release-stamp" data-release-stamp datetime="2026-12-25T09:16:49Z" title="发布时间（北京时间 UTC+8）">版本 2026-12-25 17:16:49</time><h1>替换 App 车衣</h1></header>
 <section class="flow">
   <div>
     <h2>1. 连接安卓手机</h2>
@@ -68,6 +68,10 @@
       </label>
       <p id="keep-paint-note" class="hint">仅有图案或分区底色的三角面使用车衣材质。图案边缘可能有少量底色。若要整车改色，请取消勾选。</p>
     </div>
+    <div id="topview-option" class="paint-option" hidden>
+      <label class="paint-option-row"><input type="checkbox" id="sync-topview" checked><span>同步替换远程视频俯视图（S7）</span></label>
+      <p class="hint" id="topview-note">使用当前工作室的透明俯视效果图。仅在唯一匹配的 S7 二维资源中写入；原始 ZIP 保留，随时可恢复。俯视图跟随工作室预览颜色，不受下方手机亮度设置影响。</p>
+    </div>
     <details>
       <summary>调整亮度（可选）</summary>
       <label>图案亮度 (%)<input type="number" id="offline-film" value="70" min="5" max="250"></label>
@@ -95,6 +99,7 @@
       <p class="hint" id="raw-cache-note">原样下载手机当前缓存，用于备份或车型适配。未通过当前替换校验的文件不一定是原版，也不能作为工作室的已验证恢复包。</p>
       <div class="buttons"><button id="export-current" type="button" aria-describedby="raw-cache-note" disabled>下载当前缓存（未验证）</button></div>
     </div>
+    <div class="buttons" id="topview-recovery" hidden><button id="restore-topview" type="button" disabled>单独恢复远程视频俯视原图（S7）</button></div>
     <div class="buttons" id="trial-recovery" hidden><button id="restore-trial" type="button" disabled>恢复试换前的缓存</button></div>
     <div class="buttons"><button id="reset-cache" type="button" disabled>备份并清空缓存，重下原版</button><button id="undo-reset" type="button" disabled>撤销上次清空</button><button id="restore" type="button" disabled>恢复该车型原版</button><button id="export" type="button" disabled>下载原版备份</button><button id="save-phone-backup" type="button" disabled>将已有备份存到手机</button></div>
   </details>

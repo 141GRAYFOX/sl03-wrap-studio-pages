@@ -9,6 +9,7 @@ import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 
 import {createUsbDiagnostics} from './mobile-usb-diagnostics.js';
 import {collectAllCaches} from './mobile-cache-diagnostic.js';
+import {prepareTopView,commitTopView} from './topview-cache.js';
 let lastApplied=null,lastAppliedDevice=null;
 const e=id=>document.getElementById(id);
 const diagnostics=createUsbDiagnostics({version:document.querySelector('[data-release-stamp]')?.dateTime});
@@ -288,6 +289,12 @@ function refresh(){
   e('retry-usb').disabled=e('connect').disabled;
   e('disconnect').disabled=busy||!session;
   e('download-all-caches').disabled=busy||!session?.listDiagnosticCaches||!session?.readDiagnosticCache;
+  const topEligible=selectedTarget()==='s7'&&!crossTarget(),topReady=topEligible&&activeDraft?.topView instanceof Blob;
+  e('topview-option').hidden=!topEligible||!activeDraft;
+  e('sync-topview').disabled=busy||!topReady||Boolean(session&&!session.listTopViews);
+  if(!topReady)e('topview-note').textContent='未生成俯视预览，请返回工作室重新准备；不影响 3D 模型替换。';
+  e('topview-recovery').hidden=!topEligible;
+  e('restore-topview').disabled=busy||!session?.listTopViews||!topEligible;
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
   const rawExport=canExportCurrent(chosen);
@@ -514,6 +521,11 @@ e('apply').onclick=()=>run(async()=>{
   if(candidateControl&&!usable(chosenCache()))throw Error('请先选择校验通过的车型缓存。');
   if(!confirm((cross?'确认把手机里的 S7 外观换成 S07？S07 缓存不写入。':'确认替换所选车型的车衣？')+'\n\n同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
+  // run() disables controls while busy; use draft and adapter eligibility.
+  const wantTop=targetId==='s7'&&!cross&&e('sync-topview').checked&&activeDraft.topView instanceof Blob&&session?.listTopViews;
+  let topPlan,topMessage='';
+  if(wantTop)try{topPlan=await prepareTopView(session,targetId,activeDraft.topView);}catch(error){topMessage=' 俯视图未替换：'+error.message;}
+  else if(targetId==='s7'&&!cross&&e('sync-topview').checked)topMessage=' 未生成俯视图或当前连接方式不支持同步。';
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');
   showingReplace=true;replaceProgress('stock');
@@ -543,9 +555,14 @@ e('apply').onclick=()=>run(async()=>{
   replaceProgress('backup');
   const receipt=await activeWorkflow.apply(targetId,data.manifest,new Blob([data.bundle]),replaceProgress);
   lastApplied={model:targetId,cache:chosenCache()?.cache,version:chosenCache()?.version,stockSha256:data.manifest.stockSha256,bundleSha256:receipt.checksum,verifiedAt:new Date().toISOString()};
+  if(topPlan){
+    status('3D 模型已校验，正在同步远程视频俯视图…');
+    try{await commitTopView(session,topPlan);topMessage=' 远程视频俯视图已同步并校验。';}
+    catch(error){topMessage=' 3D 已成功，俯视图同步失败：'+error.message;}
+  }
   endReplace(true);
   updateCandidateState('previous',data.manifest.stockSha256);
-  status(cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。');
+  status((cross?'S7 缓存已写入 S07 外观并通过字节校验。请重开深蓝 App 查看。':'缓存已写入并通过校验。请重新打开深蓝 App 查看。')+topMessage);
 },'replace');
 e('try-replace').onclick=()=>run(async()=>{
   const flow=workflow,chosen=chosenCache();
@@ -612,8 +629,20 @@ e('restore').onclick=()=>run(async()=>{
   status('正在校验并恢复原版。');
   const result=await workflow.restore(selectedTarget());
   updateCandidateState('stock');
-  status(result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。');
+  let topMessage='';
+  if(selectedTarget()==='s7'&&!crossTarget()&&session?.listTopViews){
+    try{await commitTopView(session,await prepareTopView(session,'s7'));topMessage=' 俯视原图已恢复。';}
+    catch(error){topMessage=' 未恢复俯视图：'+error.message;}
+  }
+  status((result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。')+topMessage);
 });
+e('restore-topview').onclick=()=>run(async()=>{
+  if(selectedTarget()!=='s7'||crossTarget()||!session?.listTopViews||!confirm('仅恢复 S7 远程视频的原始俯视图？不修改 3D 模型。写入时会关闭深蓝 App。'))return;
+  const adapter=session;
+  const plan=await prepareTopView(adapter,'s7');
+  const result=await commitTopView(adapter,plan);
+  status(result.unchanged?'俯视图已经是原版。':'俯视原图已恢复并通过校验，请重开 App。');
+},'restore-topview');
 e('save-phone-backup').onclick=()=>run(async()=>{
   if(!workflow||candidateControl&&!usable(chosenCache()))return;
   status('正在校验并保存原版备份，不改动车衣。');
