@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import {captureVehiclePng} from './export-image.js';
 
 // Fixed camera and pixel dimensions, independent of the current view or device.
-// The existing S7 top view points downward on-screen; rotate 180 degrees for App.
-export async function captureS7TopView({renderer,scene,car,cameraSpec,orbit}){
+// The studio top view points downward on-screen; rotate 180 degrees for App.
+export async function captureTopView({renderer,scene,car,cameraSpec,orbit}){
   const size=renderer.getSize(new THREE.Vector2()),ratio=renderer.getPixelRatio();
   const top=new THREE.PerspectiveCamera(cameraSpec.fov,750/832,.005,500);
   const target=new THREE.Vector3().fromArray(cameraSpec.viewTarget);
@@ -32,10 +32,11 @@ export async function captureS7TopView({renderer,scene,car,cameraSpec,orbit}){
     x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
   }
   const w=x1-x0+1,h=y1-y0+1;
-  if(x0<3||y0<3||x1>=canvas.width-3||y1>=canvas.height-3||w<50||h<100||Math.abs(w/h-235/500)>.045)
+  if(x0<3||y0<3||x1>=canvas.width-3||y1>=canvas.height-3||w<50||h<100||w/h<.25||w/h>.75)
     throw Error('俯视图轮廓异常，未生成替换图。');
   const out=document.createElement('canvas');out.width=250;out.height=570;
   const dst=out.getContext('2d');dst.imageSmoothingQuality='high';
-  dst.drawImage(canvas,x0,y0,w,h,7,32,235,500);
+  const scale=Math.min(235/w,500/h),dw=Math.round(w*scale),dh=Math.round(h*scale);
+  dst.drawImage(canvas,x0,y0,w,h,Math.round((250-dw)/2),Math.round(282-dh/2),dw,dh);
   return await new Promise((resolve,reject)=>out.toBlob(blob=>blob?resolve(blob):reject(Error('俯视图导出失败')), 'image/png'));
 }

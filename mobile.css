@@ -75,3 +75,5 @@ header .release-stamp{display:block;margin-top:4px;color:#a9bdd4;font-size:12px;
 .cache-outlines button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2rem;max-width:100%;font-size:.82rem}
 .cache-outlines svg{display:block;width:8rem;height:3.45rem;fill:currentColor;opacity:.86}
 .cache-outlines button[aria-pressed=true]{outline:2px solid #add8fa;outline-offset:1px}
+
+.topview-original{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#101a27;border:1px solid #456079;border-radius:8px}.topview-original img{width:62px;height:140px;object-fit:contain}.topview-original span{font-size:13px;color:#a9b9c7}

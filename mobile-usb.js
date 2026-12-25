@@ -10,6 +10,7 @@ import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 import {createUsbDiagnostics} from './mobile-usb-diagnostics.js';
 import {collectAllCaches} from './mobile-cache-diagnostic.js';
 import {prepareTopView,commitTopView} from './topview-cache.js';
+import {topSupported,topResource,automaticTopKey} from './topview-models.js';
 let lastApplied=null,lastAppliedDevice=null;
 const e=id=>document.getElementById(id);
 const diagnostics=createUsbDiagnostics({version:document.querySelector('[data-release-stamp]')?.dateTime});
@@ -134,6 +135,52 @@ const canExportCurrent=c=>Boolean(c?.observed)&&
 const selectable=c=>Boolean(c)&&(usable(c)||canExportCurrent(c)||(!crossTarget()&&['empty','trial'].includes(c.state)));
 const chosenCache=()=>candidateControl?cacheChoices.find(c=>candidateKey(c)===candidateControl.value&&selectable(c)):undefined;
 const selectedTarget=()=>crossTarget()?'s7':e('model').value;
+let topChoices=[],topChoiceModel='',topChoiceChecked='',topChoiceArchiveSha='',topChoiceManual=false,topOriginalURL;
+const chosenTopKey=()=>topChoiceModel===selectedTarget()&&topChoices.includes(e('topview-candidate').value)&&topChoiceChecked===e('topview-candidate').value?e('topview-candidate').value:'';
+function clearTopPreview(){
+  topChoiceChecked='';topChoiceArchiveSha='';
+  if(topOriginalURL)URL.revokeObjectURL(topOriginalURL);
+  topOriginalURL=undefined;e('topview-original-img').removeAttribute('src');e('topview-original-preview').hidden=true;
+}
+async function showTopPreview(){
+  clearTopPreview();
+  const adapter=session,model=selectedTarget(),key=e('topview-candidate').value,note=e('topview-candidate-note');
+  if(!adapter||!topChoices.includes(key)||topChoiceModel!==model){note.textContent='请选择对应车辆的原图资源。';return;}
+  try{
+    const p=await prepareTopView(adapter,model,null,key);
+    if(session!==adapter||model!==selectedTarget()||key!==e('topview-candidate').value)return;
+    topOriginalURL=URL.createObjectURL(p.original);e('topview-original-img').src=topOriginalURL;
+    await e('topview-original-img').decode();
+    if(session!==adapter||model!==selectedTarget()||key!==e('topview-candidate').value)return;
+    e('topview-original-preview').hidden=false;topChoiceChecked=key;topChoiceArchiveSha=p.archiveSha;
+    note.textContent='已校验原始资源 ZIP。请确认下方原车图对应所选车型和颜色，再进行替换。';
+  }catch(error){note.textContent='俯视图资源未通过校验：'+error.message;}
+}
+async function scanTopViews(){
+  const adapter=session,model=selectedTarget(),select=e('topview-candidate'),note=e('topview-candidate-note');
+  const previous=topChoiceModel===model&&topChoiceManual?select.value:'';
+  topChoices=[];topChoiceModel=model;topChoiceManual=false;clearTopPreview();
+  select.replaceChildren(new Option('请选择俯视原图',''));
+  if(!adapter?.listTopViews||!topSupported(model))return;
+  note.textContent='正在查找二维车图资源…';
+  try{
+    const keys=await adapter.listTopViews(model);
+    if(session!==adapter||selectedTarget()!==model)return;
+    topChoices=keys;
+    for(const key of keys){const r=topResource(model,key);select.add(new Option((r.code??'旧版颜色缓存')+' · '+r.name.replace(/--[0-9]+$/,''),key));}
+    topChoiceManual=keys.includes(previous);select.value=topChoiceManual?previous:automaticTopKey(model,keys);
+    if(select.value)await showTopPreview();
+    else note.textContent=keys.length?'请选择与当前车辆一致的车型/颜色资源；选中后显示原图，避免误换。':'未找到此车型的俯视图。请先打开 App 远程视频页下载资源，再重新查找。';
+  }catch(error){note.textContent='查找俯视图失败：'+error.message;}
+}
+
+async function confirmedTopPlan(adapter,model,newPng=null){
+  const key=chosenTopKey(),archiveSha=topChoiceArchiveSha;
+  if(!key||!archiveSha)throw Error('请选择并预览俯视资源。');
+  const plan=await prepareTopView(adapter,model,newPng,key);
+  if(plan.archiveSha!==archiveSha||session!==adapter||chosenTopKey()!==key)throw Error('原始俯视资源已变化，请重新查找并核对。');
+  return plan;
+}
 const crossLabel=()=>crossTarget()?'手机里的 S7':e('model').selectedOptions[0]?.textContent??'所选车型';
 if(draft&&!activeDraft&&!bridgeError)bridgeError=draft.finishes?
   '这份草稿使用 SL03 的旧分区质感打包，请回工作室重新准备，以免机盖或前杠丢图。':
@@ -289,12 +336,15 @@ function refresh(){
   e('retry-usb').disabled=e('connect').disabled;
   e('disconnect').disabled=busy||!session;
   e('download-all-caches').disabled=busy||!session?.listDiagnosticCaches||!session?.readDiagnosticCache;
-  const topEligible=selectedTarget()==='s7'&&!crossTarget(),topReady=topEligible&&activeDraft?.topView instanceof Blob;
+  const topEligible=topSupported(selectedTarget()),topReady=topEligible&&activeDraft?.topView instanceof Blob&&chosenCache()?.state!=='unrecognized';
   e('topview-option').hidden=!topEligible||!activeDraft;
   e('sync-topview').disabled=busy||!topReady||Boolean(session&&!session.listTopViews);
-  if(!topReady)e('topview-note').textContent='未生成俯视预览，请返回工作室重新准备；不影响 3D 模型替换。';
+  e('topview-note').textContent=chosenCache()?.state==='unrecognized'?'未验证模型试换仅修改 3D 缓存，俯视图不联动。':!topReady?'未生成俯视预览，请返回工作室重新准备；不影响 3D 模型替换。':'使用当前工作室的透明俯视效果图。只写入已识别并选定的本车型二维资源；原始 ZIP 保留，随时可恢复。俯视图跟随工作室预览颜色，不受手机亮度设置影响。';
+  e('topview-selection').hidden=!topEligible||!session?.listTopViews;
+  e('topview-candidate').disabled=busy||!session?.listTopViews||!topChoices.length;
+  e('refresh-topview').disabled=busy||!session?.listTopViews;
   e('topview-recovery').hidden=!topEligible;
-  e('restore-topview').disabled=busy||!session?.listTopViews||!topEligible;
+  e('restore-topview').disabled=busy||!session?.listTopViews||!chosenTopKey();
   const chosen=chosenCache(), missingChoice=Boolean(candidateControl)&&!usable(chosen);
   for(const action of ['restore','export','save-phone-backup'])e(action).disabled=busy||!workflow||missingChoice;
   const rawExport=canExportCurrent(chosen);
@@ -333,6 +383,8 @@ if(candidateControl){
 }
 e('sl03-power').onchange=()=>{if(workflow)run(inspectSelectedTarget);};
 e('keep-paint').onchange=refresh;
+e('topview-candidate').onchange=()=>{topChoiceManual=true;run(showTopPreview);};
+e('refresh-topview').onclick=()=>run(scanTopViews);
 
 let db;
 function openBackupDB(){
@@ -421,6 +473,7 @@ function renderOutlineCards(found,outlines){
   refresh();
 }
 async function inspectSelectedTarget(){
+  await scanTopViews();
   if(!candidateControl)return inspectCache();
   const currentWorkflow=workflow,previous=candidateControl.value,id=selectedTarget();
   const note=e('cache-candidate-note');
@@ -501,7 +554,7 @@ const connectUsb=()=>run(async()=>{
     session=connected;if(lastAppliedDevice!==deviceKey)lastApplied=null;lastAppliedDevice=deviceKey;cacheChoices=[];if(candidateControl)candidateControl.value='';
     connected.disconnected.then(()=>{
       if(session!==connected)return;
-      diagnostics.usbDisconnected();session=workflow=undefined;cacheChoices=[];endReplace(false);refresh();status('手机已断开。');
+      diagnostics.usbDisconnected();session=workflow=undefined;cacheChoices=[];topChoices=[];topChoiceModel='';topChoiceManual=false;clearTopPreview();endReplace(false);refresh();status('手机已断开。');
     },()=>{});
     await inspectSelectedTarget().catch(error=>status(error.message??'未能查找缓存。'));
   }catch(error){await connected.close();throw error;}
@@ -509,7 +562,7 @@ const connectUsb=()=>run(async()=>{
 e('connect').onclick=e('retry-usb').onclick=connectUsb;
 e('disconnect').onclick=()=>run(async()=>{
   const connected=session;
-  session=workflow=undefined;cacheChoices=[];
+  session=workflow=undefined;cacheChoices=[];topChoices=[];topChoiceModel='';topChoiceManual=false;clearTopPreview();
   await connected.close();
   status('已断开。');
 },'disconnect');
@@ -522,10 +575,11 @@ e('apply').onclick=()=>run(async()=>{
   if(!confirm((cross?'确认把手机里的 S7 外观换成 S07？S07 缓存不写入。':'确认替换所选车型的车衣？')+'\n\n同一台手机上共用此模型缓存的车辆会一起变，不能只换其中一辆。\n\n原版会先备份。若已识别旧车衣，会用原版备份生成新包并直接换新，不必先恢复。写入时会关闭深蓝 App。'+(activeDraft.finishPreviewOnly?'\n\n'+finishNotice:'')))return;
   const activeWorkflow=workflow;
   // run() disables controls while busy; use draft and adapter eligibility.
-  const wantTop=targetId==='s7'&&!cross&&e('sync-topview').checked&&activeDraft.topView instanceof Blob&&session?.listTopViews;
+  const wantTop=topSupported(targetId)&&e('sync-topview').checked&&activeDraft.topView instanceof Blob&&session?.listTopViews;
   let topPlan,topMessage='';
-  if(wantTop)try{topPlan=await prepareTopView(session,targetId,activeDraft.topView);}catch(error){topMessage=' 俯视图未替换：'+error.message;}
-  else if(targetId==='s7'&&!cross&&e('sync-topview').checked)topMessage=' 未生成俯视图或当前连接方式不支持同步。';
+  if(wantTop&&chosenTopKey())try{topPlan=await confirmedTopPlan(session,targetId,activeDraft.topView);}catch(error){topMessage=' 俯视图未替换：'+error.message;}
+  else if(wantTop)topMessage=' 未选择已校验的俯视图资源，3D 替换不受影响。';
+  else if(topSupported(targetId)&&e('sync-topview').checked)topMessage=' 未生成俯视图或当前连接方式不支持同步。';
   const overlay=Boolean(profile.factoryOverlayStructureSha256&&e('keep-paint').checked);
   if(overlay&&!overlayStructure)throw Error('保留原漆规则还未准备好，未写入手机。');
   showingReplace=true;replaceProgress('stock');
@@ -630,16 +684,16 @@ e('restore').onclick=()=>run(async()=>{
   const result=await workflow.restore(selectedTarget());
   updateCandidateState('stock');
   let topMessage='';
-  if(selectedTarget()==='s7'&&!crossTarget()&&session?.listTopViews){
-    try{await commitTopView(session,await prepareTopView(session,'s7'));topMessage=' 俯视原图已恢复。';}
+  if(topSupported(selectedTarget())&&session?.listTopViews&&chosenTopKey()){
+    try{await commitTopView(session,await confirmedTopPlan(session,selectedTarget()));topMessage=' 俯视原图已恢复。';}
     catch(error){topMessage=' 未恢复俯视图：'+error.message;}
-  }
+  }else if(topSupported(selectedTarget())&&session?.listTopViews)topMessage=' 未恢复俯视图：请先选择对应原图资源。';
   status((result.unchanged?'手机已是原版，无需写入。':'原版已恢复并通过校验。')+topMessage);
 });
 e('restore-topview').onclick=()=>run(async()=>{
-  if(selectedTarget()!=='s7'||crossTarget()||!session?.listTopViews||!confirm('仅恢复 S7 远程视频的原始俯视图？不修改 3D 模型。写入时会关闭深蓝 App。'))return;
+  if(!topSupported(selectedTarget())||!session?.listTopViews||!chosenTopKey()||!confirm('仅恢复所选车辆远程视频的原始俯视图？不修改 3D 模型。写入时会关闭深蓝 App。'))return;
   const adapter=session;
-  const plan=await prepareTopView(adapter,'s7');
+  const plan=await confirmedTopPlan(adapter,selectedTarget());
   const result=await commitTopView(adapter,plan);
   status(result.unchanged?'俯视图已经是原版。':'俯视原图已恢复并通过校验，请重开 App。');
 },'restore-topview');

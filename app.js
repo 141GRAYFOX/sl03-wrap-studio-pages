@@ -7,7 +7,8 @@ import {artworkInteractions,artworkModes,artworkSize,blankArtwork,isArtworkScale
 import {loadLocalDesign,saveLocalDesign} from './local-design.js';
 import {COVERAGE_VERSION} from './mobile-local/coverage-audit.js';
 import {captureVehiclePng} from './export-image.js';
-import {captureS7TopView} from './topview-export.js';
+import {captureTopView} from './topview-export.js';
+import {topSupported} from './topview-models.js';
 
 const template=document.body.cloneNode(true);
 template.querySelectorAll('script').forEach(script=>script.remove());
@@ -674,7 +675,7 @@ if(mobileSupported){
       const {atlas,coverage,fallback,layout,projection}=renderMobileAtlas({THREE,renderer,surfaces,store,uniforms},
         {modelId:id,profile,paintHex:document.getElementById('paint').value,fixedOpaque:true,captureProjection:true,glassFilm,expectedCoverage});
       let topView=null;
-      if(id==='s7'){
+      if(topSupported(id)){
         // Temporarily close the preview vehicle; never touch the user's design or camera.
         const ids=hatch?[...allDoors,hatch.id]:allDoors;
         const opened=ids.filter(i=>motion?.isOpen(i)),folded=details?.folded;
@@ -682,8 +683,8 @@ if(mobileSupported){
         try{
           motion?.set(ids,false);motion?.update(1);
           details?.fold?.(false);details?.windows?.(windowValues.map(([i])=>i),0);details?.update(1);
-          topView=await captureS7TopView({renderer,scene,car,cameraSpec,orbit});
-        }catch(error){console.warn('S7 top view:',error);}
+          topView=await captureTopView({renderer,scene,car,cameraSpec,orbit});
+        }catch(error){console.warn('Vehicle top view:',error);}
         finally{
           motion?.set(opened,true);motion?.update(1);
           details?.fold?.(folded??false);

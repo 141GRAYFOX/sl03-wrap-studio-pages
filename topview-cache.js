@@ -1,5 +1,6 @@
-// S7 remote-video car silhouette only; original resource ZIP is never modified.
+// Remote-video car silhouettes only; original resource ZIP is never modified.
 import {digest} from './mobile-usb-core.js';
+import {topSupported,topResource,automaticTopKey} from './topview-models.js';
 const MAX_ZIP=16*1024*1024,MAX_PNG=2*1024*1024;
 const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i&1)?0xedb88320^(i>>>1):i>>>1;return i>>>0;});
 function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=table[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
@@ -7,7 +8,7 @@ export async function validTopPng(blob){
   if(!(blob instanceof Blob)||blob.size<45||blob.size>MAX_PNG)throw Error('俯视图文件大小异常。');
   const b=new Uint8Array(await blob.arrayBuffer()),d=new DataView(b.buffer);
   if(d.getBigUint64(0)!==0x89504e470d0a1a0an||d.getUint32(8)!==13||d.getUint32(12)!==0x49484452||
-     d.getUint32(16)!==250||d.getUint32(20)!==570||b[24]!==8||b[25]!==6)throw Error('未识别的 S7 俯视图格式（要求 250×570 RGBA PNG）。');
+     d.getUint32(16)<64||d.getUint32(16)>2048||d.getUint32(20)<128||d.getUint32(20)>4096||d.getUint32(20)/d.getUint32(16)<1.3||d.getUint32(20)/d.getUint32(16)>4.5||b[24]!==8||![2,3,4,6].includes(b[25]))throw Error('未识别的纵向 PNG 俯视图格式。');
   if(d.getUint32(b.length-8)!==0x49454e44)throw Error('俯视图 PNG 不完整。');
   return blob;
 }
@@ -48,21 +49,57 @@ export async function originalTopPng(zip){
   if(bytes.length!==hit.size||crc32(bytes)!==hit.crc)throw Error('原始车图 ZIP CRC 校验失败。');
   return validTopPng(new Blob([bytes],{type:'image/png'}));
 }
-export async function prepareTopView(adapter,model,newPng=null){
-  if(model!=='s7'||!adapter?.listTopViews||!adapter?.readTopView||!adapter?.replaceTopView)
+// Match native canvas and alpha silhouette rather than imposing the S7 dimensions.
+// For the verified S7 cache this recovers the same ~235x500 body placement.
+export async function fitTopView(source,original){
+  const inspect=async blob=>{
+    const image=await createImageBitmap(blob);
+    try{
+      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0);
+      const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+      let x0=c.width,y0=c.height,x1=-1,y1=-1,opaque=0,clear=0;
+      for(let i=0;i<pixels.length;i+=4){
+        const a=pixels[i+3];if(a<5)clear++;if(a<128)continue;
+        opaque++;const x=i/4%c.width,y=Math.floor(i/4/c.width);
+        x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
+      }
+      const w=x1-x0+1,h=y1-y0+1;
+      if(clear<c.width*c.height*.04||opaque<c.width*c.height*.15||w/h<.25||w/h>.75||h<c.height*.55)
+        throw Error('原图或预览没有可识别的完整透明俯视轮廓。');
+      return {c,x0,y0,w,h};
+    }finally{image.close();}
+  };
+  const a=await inspect(source),b=await inspect(original);
+  if(Math.abs((a.w/a.h)/(b.w/b.h)-1)>.20)throw Error('原图与当前车型俯视比例差异过大，请检查选择的车辆资源。');
+  const out=document.createElement('canvas');out.width=b.c.width;out.height=b.c.height;
+  const ctx=out.getContext('2d');ctx.imageSmoothingQuality='high';
+  // Center fit without stretching the vehicle. Include one pixel of anti-aliased edge.
+  const scale=Math.min(b.w/a.w,b.h/a.h);
+  const x=b.x0+(b.w-a.w*scale)/2,y=b.y0+(b.h-a.h*scale)/2;
+  const l=Math.max(0,a.x0-1),t=Math.max(0,a.y0-1),r=Math.min(a.c.width,a.x0+a.w+1),bottom=Math.min(a.c.height,a.y0+a.h+1);
+  ctx.drawImage(a.c,l,t,r-l,bottom-t,x+(l-a.x0)*scale,y+(t-a.y0)*scale,(r-l)*scale,(bottom-t)*scale);
+  return validTopPng(await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('匹配俯视图失败。')),'image/png')));
+}
+export async function prepareTopView(adapter,model,newPng=null,selected='',fit=fitTopView){
+  if(!topSupported(model)||!adapter?.listTopViews||!adapter?.readTopView||!adapter?.replaceTopView)
     throw Error('当前车型或连接方式尚未支持远程视频俯视图。');
-  const choices=await adapter.listTopViews();
-  if(choices.length!==1)throw Error(choices.length?'存在多份 S7 颜色资源，无法唯一确认；未修改俯视图。':'未发现 S7 俯视图缓存，请先在 App 打开远程视频页面。');
-  const key=choices[0],{current,archive,currentSha,archiveSha}=await adapter.readTopView(key);
+  const choices=await adapter.listTopViews(model);
+  const key=selected||automaticTopKey(model,choices);
+  if(!key||!choices.includes(key))throw Error(choices.length?'请选择并核对原始俯视图资源；未修改俯视图。':'未发现对应俯视图缓存，请先在 App 打开远程视频页面。');
+  topResource(model,key);
+  const {current,archive,currentSha,archiveSha}=await adapter.readTopView(model,key);
   if(await digest(current)!==currentSha||await digest(archive)!==archiveSha)throw Error('读取俯视图期间缓存改变。');
-  await validTopPng(current);
-  const original=await originalTopPng(archive),next=newPng?await validTopPng(newPng):original;
-  return {key,current,currentSha,archiveSha,original,next,nextSha:await digest(next)};
+  if(newPng)await validTopPng(current);
+  const original=await originalTopPng(archive);
+  const next=newPng?await fit(await validTopPng(newPng),original):original;
+  return {model,key,current,currentSha,archiveSha,original,next,nextSha:await digest(next)};
 }
 export async function commitTopView(adapter,plan){
   if(plan.currentSha===plan.nextSha)return {unchanged:true};
-  await adapter.replaceTopView(plan.key,plan.current,plan.currentSha,plan.next,plan.nextSha,plan.archiveSha);
-  const check=await adapter.readTopView(plan.key);
+  if(!(await adapter.listTopViews(plan.model)).includes(plan.key))throw Error('俯视图资源已改变。');
+  await adapter.replaceTopView(plan.model,plan.key,plan.current,plan.currentSha,plan.next,plan.nextSha,plan.archiveSha);
+  const check=await adapter.readTopView(plan.model,plan.key);
   if(check.currentSha!==plan.nextSha||check.archiveSha!==plan.archiveSha||await digest(check.current)!==plan.nextSha)
     throw Error('俯视图写入后校验失败，请使用恢复原图。');
   return {unchanged:false};
