@@ -54,6 +54,15 @@
     ]
   },
   "s05": {
+    "variants": [
+      {
+        "sha256": "0e891baa9bb7892500eb39f3ffbc8e7ea82789fcd26ebc57f941339fdb6d1e35",
+        "paintLayout": "s05Integrated",
+        "structureSha256": "e61f7f63be5d68136ebb980aef8a76f9124458b3af1dd4f027485d283f9a1ecf",
+        "glassStructureSha256": "18cec4776ae9fae320935b6edea3fa8edac0cabf0ef8d6cdd6e3ebb301a8763d",
+        "glassPaintLayout": "s05IntegratedGlass"
+      }
+    ],
     "glassStructureSha256": "f6f8fe0cc2c0f527d4d85ac77e2b16684c0f4f91a2edde6534ec5eec3314767e",
     "cache": "s05_2025",
     "paintLayout": "s05StockSpoilerSeam",

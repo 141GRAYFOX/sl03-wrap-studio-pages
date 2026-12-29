@@ -116,7 +116,7 @@ function partition(mesh,sections,indices,uv,slot,test){
   bytes.set(mesh.bytes.subarray(records+size),end);
   dst.setUint32(sections,num+1,true);
   mesh.bytes=insert(bytes,sections+4+48*num,sub);
-  return {mixed:true,paint:true};
+  return {mixed:true,paint:true,indices:indices+48,uv:newUV+48};
 }
 
 // Only called after both the stock hash and the fixed skeleton hash have passed.
@@ -187,7 +187,9 @@ export function preservePaint(data,nodes,stock,model,mask,{fullFilm=false}={}){
     for(const i of films)entries[i].bytes=stockMaterial(stock,entries[i].id);
     extra=24*(entries.length-n);
   }
-  for(const [mi,ri,materials,sections,indices,uv,slot,nativeIndex] of rows){
+  const relocated=new Map();
+  for(const [mi,ri,materials,sections,initialIndices,initialUV,slot,nativeIndex] of rows){
+    const {indices,uv}=relocated.get(mi)??{indices:initialIndices,uv:initialUV};
     const mesh=entries[mi],renderer=entries[ri],m=view(mesh.bytes),r=view(renderer.bytes);
     const num=m.getUint32(sections,true),ptr=materials+4+12*slot;
     const native=nativeIndex===undefined?(paint===null?r.getBigInt64(ptr+4,true):entries[paint].id):entries[nativeIndex].id;
@@ -201,6 +203,7 @@ export function preservePaint(data,nodes,stock,model,mask,{fullFilm=false}={}){
     const result=partition(mesh,sections,indices,uv,slot,test);
     r.setBigInt64(ptr+4,result.paint?native:film,true);
     if(!result.mixed)continue;
+    relocated.set(mi,{indices:result.indices,uv:result.uv});
     r.setUint32(materials,num+1,true);
     const link=new Uint8Array(12);view(link).setBigInt64(4,film,true);
     renderer.bytes=insert(renderer.bytes,materials+4+12*num,link);
