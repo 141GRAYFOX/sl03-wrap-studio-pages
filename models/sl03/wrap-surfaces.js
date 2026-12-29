@@ -36,7 +36,7 @@ const FRONT_BLEND_START = -1.62;
 const FRONT_CENTER_Z = -.074;
 // S05: centered stock-model coordinates. The spoiler peak remains ahead
 // of the rear turn; these constants must agree between picking and rendering.
-const S05_REAR={start:1.79,end:2.17,outer:.91,limit:.54,lateral:.67,axial:.46,blendIn:.30,blendOut:.59};
+const S05_REAR={start:1.79,end:2.17,outer:.91,limit:.54,lateral:.67,axial:.46,blendIn:.30,blendOut:.59,sideOnTop:true};
 const L07_REAR={start:1.62,end:2.23,outer:.93,limit:.42,lateral:.73,axial:.43,blendIn:.55,blendOut:.78,sideOnTop:true};
 export const sideRearTurnFor=key=>key==='s05'?true:key==='l07'?L07_REAR:false;
 const rearConfig=value=>value===true?S05_REAR:value||S05_REAR;
@@ -672,8 +672,8 @@ if (region >= 0 && (!glass || gl_FrontFacing)) {
    // across the whole rear or creating another hard seam.
    if (${s05RearTurn?'true':'false'} && rearCorner) sideArtwork.a*=smoothstep(
      ${rear.blendIn.toFixed(2)},${rear.blendOut.toFixed(2)},abs(vWrapRest.z));
-   if (${rear.sideOnTop?"true":"false"} && rearCorner) {
-    // L07: the side-facing return remains part of the side design even
+   if (${s05RearTurn&&rear.sideOnTop?"true":"false"} && rearCorner) {
+    // S05 and L07: the side-facing return remains part of the side design even
     // when the rear has its own base color or an opaque artwork layer.
     rearReturn = sideArtwork;
     sideFinish = wrapOptions[side].w;
